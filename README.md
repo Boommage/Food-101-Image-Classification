@@ -3,7 +3,13 @@
 **Team:** Cong Le, DJ Brown, Victor Perez  
 **Course:** COSC 50523 - Deep Learning, Fall 2026
 
-## Food-101 pilot results
+## Research question
+
+Can transfer learning with a pretrained CNN improve food-classification performance compared with a small CNN trained from scratch under the same evaluation protocol?
+
+The team compares a Compact CNN trained from scratch (`cnn`) with an ImageNet-pretrained ResNet-18 (`resnet18`). Both models use the shared training/validation split, preprocessing, and training pipeline in `train.py`.
+
+## Original Food-101 pilot results
 
 Each model trained for one epoch (seed 42, batch size 32) with 1,010 actual Food-101 training images (10 per class) and was evaluated on 505 validation images (5 per class). The official test partition was not evaluated.
 
@@ -24,16 +30,16 @@ These pilot numbers were taken from the Colab-generated Word results supplied by
 
 &emsp;Then select the repository, branch, and notebook. For a private repository, enable **Include private repositories** and authorize.
 
-2. If a GPU is available, select it under **Runtime → Change runtime type**. Run the cells in order and mount Google Drive when prompted. The notebook reuses an existing Food-101 dataset or downloads it.
+2. If a GPU is available, select it under **Runtime → Change runtime type**. In **Check out the training code**, set `GIT_REF` to the branch, tag, or full commit SHA that matches the notebook you opened. The default is `main`. For a private repository, set `USE_PRIVATE_REPO` to `True` and add a GitHub token with read access to the repository in Colab Secrets as `GITHUB_TOKEN`. Enable notebook access for that secret.
 
-3. Keep the metrics, configuration, split indices, and checkpoints saved under `MyDrive/food101_midterm_runs`. Compare validation metrics with Table II in `Food101_Midterm_IEEE.pdf`.
+3. Run the cells in order and mount Google Drive when prompted. The notebook runs `train.py` from the Git checkout and reuses or downloads Food-101.
+
+4. Record the commit printed by the checkout cell. Keep the metrics, configuration, split indices, and checkpoints saved under `MyDrive/food101_midterm_runs`. Compare validation metrics with Table II in `Food101_Midterm_IEEE.pdf`.
 
 ### Save notebook changes to GitHub
 
 1. In Colab, choose **File → Save a copy in GitHub**. Select the repository and target branch, keep the path `Food101_Midterm_Run_in_Colab.ipynb` to update the existing notebook, and enter a commit message.
 2. For team changes, save to a feature branch and open a pull request. Pull the latest branch changes before editing the notebook locally.
-
-The notebook runs an embedded copy of `train.py`. When changing the training code, update the notebook’s embedded script and commit both files together.
 
 ### Run locally
 
