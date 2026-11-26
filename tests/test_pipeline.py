@@ -1,4 +1,6 @@
 """Automated checks. Mock-data checks are NOT Food-101 model experiments."""
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import sys
 import tempfile
@@ -100,6 +102,39 @@ class PipelineTests(unittest.TestCase):
             for filename in ("metrics.csv", "config.json", "split_indices.npz", "best.pt", "best_result.json"):
                 self.assertTrue((run_dirs[0] / filename).exists(), filename)
             assert json.loads((run_dirs[0] / "config.json").read_text())["test_partition_used"] is False
+
+    def test_no_save_streams_results_without_creating_run_files(self):
+        resize_train = transforms.Compose([transforms.Resize((32, 32)), transforms.ToTensor()])
+        with tempfile.TemporaryDirectory() as d:
+            output = Path(d) / "runs"
+            stdout = StringIO()
+            with patch.object(train.datasets, "Food101", MockFood101), \
+                 patch.object(train, "make_transforms", return_value=(resize_train, resize_train)), \
+                 redirect_stdout(stdout):
+                result = train.main([
+                    "--data", d, "--output", str(output), "--no-save",
+                    "--model", "cnn", "--epochs", "2", "--workers", "0",
+                    "--max-train-per-class", "1", "--max-val-per-class", "1",
+                ])
+            self.assertFalse(output.exists())
+            output_text = stdout.getvalue()
+            events = [line.split(" ", 1) for line in output_text.splitlines()]
+            configs = [json.loads(value) for event, value in events if event == "RUN_CONFIG"]
+            epochs = [json.loads(value) for event, value in events if event == "EPOCH_RESULT"]
+            reports = [json.loads(value) for event, value in events if event == "REPORT_RESULT"]
+            timings = [json.loads(value) for event, value in events if event == "RUN_TIMING"]
+            self.assertEqual(len(configs), 1)
+            self.assertEqual(configs[0]["train_samples"], 101)
+            self.assertEqual([row["epoch"] for row in epochs], [1, 2])
+            self.assertEqual(reports, [result])
+            self.assertEqual(result["epoch"], max(epochs, key=lambda row: row["val_macro_f1"])["epoch"])
+            self.assertIn("epoch 1/2 | training: 1/4 batches (25%)", output_text)
+            self.assertIn("epoch 2/2 | validation: 4/4 batches (100%)", output_text)
+            self.assertEqual([timing["model"] for timing in timings], ["cnn"])
+            self.assertAlmostEqual(
+                timings[0]["training_seconds"] + timings[0]["validation_seconds"],
+                sum(row["seconds"] for row in epochs), delta=0.03,
+            )
 
 
 if __name__ == "__main__":

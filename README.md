@@ -34,7 +34,11 @@ These pilot numbers were taken from the Colab-generated Word results supplied by
 
 3. Run the cells in order and mount Google Drive when prompted. The notebook runs `train.py` from the Git checkout and reuses or downloads Food-101.
 
-4. Record the commit printed by the checkout cell. Keep the metrics, configuration, split indices, and checkpoints saved under `MyDrive/food101_midterm_runs`. Compare validation metrics with Table II in `Food101_Midterm_IEEE.pdf`.
+4. Follow the live batch counts, elapsed time, and estimated time remaining during training and validation. After both models finish, the notebook prints their total training and validation times separately. These times exclude setup and downloads.
+
+5. Review the run settings, per-epoch metrics, and best epoch for each model in the notebook. Run the optional plot cell to compare validation accuracy and macro F1. Compare the metrics with Table II in `Food101_Midterm_IEEE.pdf`.
+
+Colab runs with `--no-save`, so it displays results without exporting run files or checkpoints. Save the notebook with its outputs to keep the results after the runtime ends. Use a local run if you need a reusable model checkpoint.
 
 ### Save notebook changes to GitHub
 
@@ -43,7 +47,7 @@ These pilot numbers were taken from the Colab-generated Word results supplied by
 
 ### Run locally
 
-For local runs, use Python 3.11 or 3.12. Install the dependencies, then run the two pilot models from the repository root. The first run downloads Food-101 if it is missing, and ResNet-18 downloads pretrained weights if they are missing. The script saves metrics and checkpoints under `runs/`.
+For local runs, use Python 3.11 or 3.12. Install the dependencies, then run the two pilot models from the repository root. The first run downloads Food-101 if it is missing, and ResNet-18 downloads pretrained weights if they are missing. The script saves metrics and checkpoints under `runs/` by default. Add `--no-save` to print results without writing run files.
 
 ```bash
 python -m pip install -r requirements.txt

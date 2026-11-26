@@ -6,6 +6,7 @@ partition is reserved for final evaluation.
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import csv
 from datetime import datetime, timezone
 import json
@@ -116,13 +117,30 @@ def balanced_pilot_indices(indices: np.ndarray, labels: np.ndarray, n_each: int,
     return np.asarray(chosen, dtype=np.int64)
 
 
-def evaluate(model, loader, device, criterion):
+def progress_batches(loader, label):
+    """Log completed batches as plain lines so progress streams into Colab."""
+    total = len(loader)
+    step = max(1, (total + 9) // 10)
+    start = last_update = time.perf_counter()
+    print(f"{label}: starting ({total} batches)", flush=True)
+    for batch_number, batch in enumerate(loader, start=1):
+        yield batch
+        now = time.perf_counter()
+        if batch_number in (1, total) or batch_number % step == 0 or now - last_update >= 10:
+            elapsed = now - start
+            remaining = elapsed * (total - batch_number) / batch_number
+            print(f"{label}: {batch_number}/{total} batches ({batch_number / total:.0%}) | "
+                  f"elapsed {elapsed:.1f}s | ETA {remaining:.1f}s", flush=True)
+            last_update = now
+
+
+def evaluate(model, batches, device, criterion):
     model.eval()
     truths, predictions = [], []
     total_loss = 0.0
     seen = 0
     with torch.inference_mode():
-        for images, labels in loader:
+        for images, labels in batches:
             images, labels = images.to(device), labels.to(device)
             scores = model(images)
             loss = criterion(scores, labels)
@@ -156,6 +174,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("./data"), help="Food101 root containing food-101/")
     parser.add_argument("--output", type=Path, default=Path("./runs"))
+    parser.add_argument("--no-save", action="store_true", help="Print results without writing run files")
     parser.add_argument("--split-file", type=Path, default=None, help="Reuse a saved training/validation split")
     parser.add_argument("--model", default="cnn", choices=("cnn", "resnet18"))
     parser.add_argument("--epochs", type=int, default=1)
@@ -184,6 +203,9 @@ def main(argv=None):
     pretrained = args.model == "resnet18" and not args.no_pretrained
     if args.profile_only and pretrained:
         pretrained = False  # Network/weights not needed for a structural check.
+    if not args.profile_only:
+        weights = "pretrained weights" if pretrained else "random weights"
+        print(f"Preparing {args.model} on {device} with {weights} ...", flush=True)
     model = build_model(args.model, pretrained=pretrained).to(device)
     params = sum(p.numel() for p in model.parameters())
     if args.profile_only:
@@ -216,10 +238,6 @@ def main(argv=None):
     optimizer = (torch.optim.AdamW(model.parameters(), lr=lr) if args.optimizer == "adamw" else
                  torch.optim.SGD(model.parameters(), lr=lr, momentum=0.9))
     criterion = nn.CrossEntropyLoss(label_smoothing=args.label_smoothing)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    safe_name = (args.run_name or args.model).replace("/", "_").replace("\\", "_")
-    run = args.output / f"{safe_name}_{stamp}_{uuid.uuid4().hex[:6]}"
-    run.mkdir(parents=True, exist_ok=False)
     config = {
         **{k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
         "resolved_lr": lr, "device": str(device), "pretrained_weights_loaded": pretrained,
@@ -230,21 +248,33 @@ def main(argv=None):
         "normalization": {"mean": MEAN, "std": STD},
         "python_torch": torch.__version__,
     }
-    (run / "config.json").write_text(json.dumps(config, indent=2))
-    np.savez(run / "split_indices.npz", train_indices=full_train, val_indices=full_val,
-             used_train_indices=tr, used_val_indices=va)
+    run = None
+    if args.no_save:
+        print("RUN_CONFIG " + json.dumps(config), flush=True)
+    else:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        safe_name = (args.run_name or args.model).replace("/", "_").replace("\\", "_")
+        run = args.output / f"{safe_name}_{stamp}_{uuid.uuid4().hex[:6]}"
+        run.mkdir(parents=True, exist_ok=False)
+        (run / "config.json").write_text(json.dumps(config, indent=2))
+        np.savez(run / "split_indices.npz", train_indices=full_train, val_indices=full_val,
+                 used_train_indices=tr, used_val_indices=va)
+        print(f"Device={device}, params={params:,}, out={run}", flush=True)
     best_f1 = -1.0
     best_result = None
-    print(f"Device={device}, params={params:,}, out={run}", flush=True)
-    with (run / "metrics.csv").open("w", newline="") as f:
-        names = ["epoch", "train_loss", "val_loss", "val_top1_accuracy", "val_macro_f1", "seconds"]
-        writer = csv.DictWriter(f, fieldnames=names)
-        writer.writeheader()
+    training_seconds = validation_seconds = 0.0
+    with ExitStack() as files:
+        if run is not None:
+            metrics_file = files.enter_context((run / "metrics.csv").open("w", newline=""))
+            names = ["epoch", "train_loss", "val_loss", "val_top1_accuracy", "val_macro_f1", "seconds"]
+            writer = csv.DictWriter(metrics_file, fieldnames=names)
+            writer.writeheader()
         for epoch in range(1, args.epochs + 1):
             start = time.perf_counter()
+            label = f"{args.model} | epoch {epoch}/{args.epochs}"
             model.train()
             total_loss, seen = 0.0, 0
-            for images, target in train_loader:
+            for images, target in progress_batches(train_loader, f"{label} | training"):
                 images, target = images.to(device), target.to(device)
                 optimizer.zero_grad(set_to_none=True)
                 loss = criterion(model(images), target)
@@ -252,13 +282,18 @@ def main(argv=None):
                 optimizer.step()
                 total_loss += loss.item() * len(target)
                 seen += len(target)
-            val = evaluate(model, val_loader, device, criterion)
+            validation_start = time.perf_counter()
+            val = evaluate(model, progress_batches(val_loader, f"{label} | validation"), device, criterion)
+            end = time.perf_counter()
+            training_seconds += validation_start - start
+            validation_seconds += end - validation_start
             row = {"epoch": epoch, "train_loss": total_loss / seen,
                    "val_loss": val["loss"], "val_top1_accuracy": val["top1_accuracy"],
                    "val_macro_f1": val["macro_f1"],
-                   "seconds": round(time.perf_counter() - start, 2)}
-            writer.writerow(row)
-            f.flush()
+                   "seconds": round(end - start, 2)}
+            if run is not None:
+                writer.writerow(row)
+                metrics_file.flush()
             print("EPOCH_RESULT " + json.dumps(row), flush=True)
             if val["macro_f1"] > best_f1:
                 best_f1 = val["macro_f1"]
@@ -266,11 +301,16 @@ def main(argv=None):
                                "train_samples": len(tr), "validation_samples": len(va),
                                "split": "stratified validation from official train", "pilot_subset": pilot,
                                "pretrained_weights_loaded": pretrained}
-                torch.save({"state_dict": model.state_dict(), "epoch": epoch,
-                            "metrics": row, "config": config}, run / "best.pt")
-                (run / "best_result.json").write_text(json.dumps(best_result, indent=2))
+                if run is not None:
+                    torch.save({"state_dict": model.state_dict(), "epoch": epoch,
+                                "metrics": row, "config": config}, run / "best.pt")
+                    (run / "best_result.json").write_text(json.dumps(best_result, indent=2))
     print("REPORT_RESULT " + json.dumps(best_result), flush=True)
-    print("OUTPUT_DIRECTORY " + str(run), flush=True)
+    timing = {"model": args.model, "training_seconds": round(training_seconds, 2),
+              "validation_seconds": round(validation_seconds, 2)}
+    print("RUN_TIMING " + json.dumps(timing), flush=True)
+    if run is not None:
+        print("OUTPUT_DIRECTORY " + str(run), flush=True)
     return best_result
 
 
