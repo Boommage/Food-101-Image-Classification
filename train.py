@@ -1,7 +1,7 @@
-"""Food-101: combined, reproducible scratch CNN / pretrained ResNet-18 training.
+"""Train the Compact CNN or pretrained ResNet-18 on Food-101.
 
-Sources: Cong Le's training loop and compact CNN; DJ Brown's split and
-preprocessing notebook. The official Food-101 test split is never loaded here.
+Both models use the shared data split and preprocessing. The official test
+partition is reserved for final evaluation.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ STD = [0.229, 0.224, 0.225]
 
 
 class SmallCNN(nn.Module):
-    """Cong's compact CNN. Three Conv-BN-ReLU-Pool blocks, global pooling."""
+    """Compact CNN with three Conv-BN-ReLU-Pool blocks and global pooling."""
 
     def __init__(self, num_classes: int = NUM_CLASSES):
         super().__init__()
@@ -53,46 +53,18 @@ class SmallCNN(nn.Module):
         return self.net(x)
 
 
-class DJDraftCNN(nn.Module):
-    """DJ's initial one-block forward-pass prototype; NOT primary baseline."""
-
-    def __init__(self, num_classes: int = NUM_CLASSES):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Conv2d(3, 8, kernel_size=3, padding=1),
-            nn.ReLU(),
-            nn.MaxPool2d(2),
-            nn.Flatten(),
-            nn.Linear(8 * 112 * 112, num_classes),
-        )
-
-    def forward(self, x):
-        return self.net(x)
-
-
 def build_model(name: str, pretrained: bool = True) -> nn.Module:
     if name == "cnn":
         return SmallCNN()
-    if name == "dj_draft_cnn":
-        return DJDraftCNN()
     if name == "resnet18":
         net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT if pretrained else None)
         net.fc = nn.Linear(net.fc.in_features, NUM_CLASSES)
-    elif name == "mobilenet_v3_small":
-        net = models.mobilenet_v3_small(
-            weights=models.MobileNet_V3_Small_Weights.DEFAULT if pretrained else None
-        )
-        net.classifier[-1] = nn.Linear(net.classifier[-1].in_features, NUM_CLASSES)
-    elif name == "efficientnet_b0":
-        net = models.efficientnet_b0(weights=models.EfficientNet_B0_Weights.DEFAULT if pretrained else None)
-        net.classifier[-1] = nn.Linear(net.classifier[-1].in_features, NUM_CLASSES)
-    else:
-        raise ValueError(f"Unsupported model: {name}")
-    return net
+        return net
+    raise ValueError(f"Unsupported model: {name}")
 
 
 def make_transforms():
-    """Match DJ's saved transforms: random crop only for training."""
+    """Use random crops for training and fixed center crops for validation."""
     train_tf = transforms.Compose([
         transforms.RandomResizedCrop(224),
         transforms.ToTensor(),
@@ -108,7 +80,7 @@ def make_transforms():
 
 
 def get_split(labels: np.ndarray, seed: int, split_file: str | None = None):
-    """Reuse DJ's split file, if provided; otherwise recreate it deterministically."""
+    """Load a saved split or recreate the stratified split from the seed."""
     labels = np.asarray(labels, dtype=np.int64)
     if split_file:
         saved = np.load(split_file)
@@ -184,10 +156,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("./data"), help="Food101 root containing food-101/")
     parser.add_argument("--output", type=Path, default=Path("./runs"))
-    parser.add_argument("--split-file", type=Path, default=None, help="Use DJ's food101_split.npz for exact split")
-    parser.add_argument("--model", default="cnn", choices=[
-        "cnn", "resnet18", "mobilenet_v3_small", "efficientnet_b0", "dj_draft_cnn"
-    ])
+    parser.add_argument("--split-file", type=Path, default=None, help="Reuse a saved training/validation split")
+    parser.add_argument("--model", default="cnn", choices=("cnn", "resnet18"))
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--lr", type=float, default=None)
@@ -211,7 +181,7 @@ def main(argv=None):
 
     set_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    pretrained = args.model in {"resnet18", "mobilenet_v3_small", "efficientnet_b0"} and not args.no_pretrained
+    pretrained = args.model == "resnet18" and not args.no_pretrained
     if args.profile_only and pretrained:
         pretrained = False  # Network/weights not needed for a structural check.
     model = build_model(args.model, pretrained=pretrained).to(device)
@@ -242,7 +212,7 @@ def main(argv=None):
                               shuffle=True, num_workers=args.workers, pin_memory=device.type == "cuda")
     val_loader = DataLoader(Subset(val_source, va.tolist()), batch_size=args.batch_size,
                             shuffle=False, num_workers=args.workers, pin_memory=device.type == "cuda")
-    lr = args.lr if args.lr is not None else (1e-3 if args.model in ("cnn", "dj_draft_cnn") else 1e-4)
+    lr = args.lr if args.lr is not None else (1e-3 if args.model == "cnn" else 1e-4)
     optimizer = (torch.optim.AdamW(model.parameters(), lr=lr) if args.optimizer == "adamw" else
                  torch.optim.SGD(model.parameters(), lr=lr, momentum=0.9))
     criterion = nn.CrossEntropyLoss(label_smoothing=args.label_smoothing)
