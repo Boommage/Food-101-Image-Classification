@@ -47,8 +47,9 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(np.all(np.bincount(self.labels[va]) == 150))
         self.assertTrue(np.array_equal(tr, train.get_split(self.labels, 42)[0]))
         with tempfile.TemporaryDirectory() as d:
-            np.savez(Path(d) / "dj_split.npz", train_indices=tr, val_indices=va)
-            tr2, va2 = train.get_split(self.labels, 42, str(Path(d) / "dj_split.npz"))
+            split_path = Path(d) / "food101_split.npz"
+            np.savez(split_path, train_indices=tr, val_indices=va)
+            tr2, va2 = train.get_split(self.labels, 42, str(split_path))
             self.assertTrue(np.array_equal(tr, tr2))
             self.assertTrue(np.array_equal(va, va2))
 
@@ -62,7 +63,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_models_forward_backward_and_param_counts(self):
         for model_name, expected in [
-            ("cnn", 106725), ("dj_draft_cnn", 10135877), ("resnet18", 11228325)
+            ("cnn", 106725), ("resnet18", 11228325)
         ]:
             model = train.build_model(model_name, pretrained=False)
             self.assertEqual(sum(p.numel() for p in model.parameters()), expected)
