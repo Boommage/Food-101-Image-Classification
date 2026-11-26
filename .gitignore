@@ -1,0 +1,27 @@
+# Local settings and credentials
+.agents/
+.aws/
+.codex/
+.env
+.env.*
+
+# Python and Jupyter
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Datasets and generated training outputs
+/data/
+food-101/
+food-101.tar.gz
+/runs/
+*.pt
+*.pth
+*.ckpt
+
+# Local archive and saved test output
+/originals/
+/test_verification.log
