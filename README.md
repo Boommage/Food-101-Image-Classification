@@ -30,9 +30,9 @@ These pilot numbers were taken from the Colab-generated Word results supplied by
 
 &emsp;Then select the repository, branch, and notebook. For a private repository, enable **Include private repositories** and authorize.
 
-2. If a GPU is available, select it under **Runtime → Change runtime type**. In **Check out the training code**, set `GIT_REF` to the branch, tag, or full commit SHA that matches the notebook you opened. The default is `main`. For a private repository, set `USE_PRIVATE_REPO` to `True` and add a GitHub token with read access to the repository in Colab Secrets as `GITHUB_TOKEN`. Enable notebook access for that secret.
+2. If a GPU is available, select it under **Runtime → Change runtime type**. For private repositories, the GitHub sign-in from step 1 is sufficient to open the notebook. The notebook includes the training script, so it needs no separate GitHub token.
 
-3. Run the cells in order and mount Google Drive when prompted. The notebook runs `train.py` from the Git checkout and reuses or downloads Food-101.
+3. Run the cells in order and mount Google Drive when prompted. The notebook runs the copy of `train.py` included in the notebook from the branch you opened. It reuses or downloads Food-101.
 
 4. Follow the live batch counts, elapsed time, and estimated time remaining during training and validation. After both models finish, the notebook prints their total training and validation times separately. These times exclude setup and downloads.
 
@@ -44,6 +44,8 @@ Colab runs with `--no-save`, so it displays results without exporting run files 
 
 1. In Colab, choose **File → Save a copy in GitHub**. Select the repository and target branch, keep the path `Food101_Midterm_Run_in_Colab.ipynb` to update the existing notebook, and enter a commit message.
 2. For team changes, save to a feature branch and open a pull request. Pull the latest branch changes before editing the notebook locally.
+
+When you update `train.py`, copy its contents into the notebook’s **Prepare the training script** code cell below the `%%writefile` line and commit both files together. The unit tests check that they match.
 
 ### Run locally
 

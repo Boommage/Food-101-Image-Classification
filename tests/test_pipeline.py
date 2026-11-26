@@ -41,6 +41,14 @@ class PipelineTests(unittest.TestCase):
         torch.set_num_threads(2)
         cls.labels = np.repeat(np.arange(101), 750)
 
+    def test_colab_embeds_current_training_script(self):
+        root = Path(__file__).resolve().parents[1]
+        notebook = json.loads((root / "Food101_Midterm_Run_in_Colab.ipynb").read_text(encoding="utf-8"))
+        marker = "%%writefile /content/food101_train.py\n"
+        sources = ["".join(cell["source"]) for cell in notebook["cells"] if cell["cell_type"] == "code"]
+        embedded = [source.removeprefix(marker) for source in sources if source.startswith(marker)]
+        self.assertEqual(embedded, [(root / "train.py").read_text(encoding="utf-8")])
+
     def test_full_stratified_split(self):
         tr, va = train.get_split(self.labels, seed=42)
         self.assertEqual((len(tr), len(va)), (60600, 15150))
