@@ -18,8 +18,14 @@ These pilot numbers were taken from the Colab-generated Word results supplied by
 
 ### Run in Google Colab
 
-1. [Open the Food-101 notebook in Colab](https://colab.research.google.com/github/Boommage/Food-101-Image-Classification/blob/main/Food101_Midterm_Run_in_Colab.ipynb). To open a different branch or a private copy, use **File → Open notebook → GitHub** and select the repository, branch, and notebook. For a private repository, enable **Include private repositories** and authorize GitHub access when prompted.
+1. [Open the Food-101 notebook in Colab](https://colab.research.google.com/github/Boommage/Food-101-Image-Classification/blob/main/Food101_Midterm_Run_in_Colab.ipynb). To open a different branch or a private copy, use:
+
+&emsp;**File → Open notebook → GitHub**
+
+&emsp;Then select the repository, branch, and notebook. For a private repository, enable **Include private repositories** and authorize.
+
 2. If a GPU is available, select it under **Runtime → Change runtime type**. Run the cells in order and mount Google Drive when prompted. The notebook reuses an existing Food-101 dataset or downloads it.
+
 3. Keep the metrics, configuration, split indices, and checkpoints saved under `MyDrive/food101_midterm_runs`. Compare validation metrics with Table II in `Food101_Midterm_IEEE.pdf`.
 
 ### Save notebook changes to GitHub
