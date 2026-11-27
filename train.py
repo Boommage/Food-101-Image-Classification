@@ -179,6 +179,7 @@ def main(argv=None):
     parser.add_argument("--model", default="cnn", choices=("cnn", "resnet18"))
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--print-batches", action="store_true", help="Print training and validation batch progress")
     parser.add_argument("--lr", type=float, default=None)
     parser.add_argument("--optimizer", choices=["adamw", "sgd"], default="adamw")
     parser.add_argument("--label-smoothing", type=float, default=0.0)
@@ -271,10 +272,14 @@ def main(argv=None):
             writer.writeheader()
         for epoch in range(1, args.epochs + 1):
             start = time.perf_counter()
-            label = f"{args.model} | epoch {epoch}/{args.epochs}"
+            train_batches, val_batches = train_loader, val_loader
+            if args.print_batches:
+                label = f"{args.model} | epoch {epoch}/{args.epochs}"
+                train_batches = progress_batches(train_loader, f"{label} | training")
+                val_batches = progress_batches(val_loader, f"{label} | validation")
             model.train()
             total_loss, seen = 0.0, 0
-            for images, target in progress_batches(train_loader, f"{label} | training"):
+            for images, target in train_batches:
                 images, target = images.to(device), target.to(device)
                 optimizer.zero_grad(set_to_none=True)
                 loss = criterion(model(images), target)
@@ -283,7 +288,7 @@ def main(argv=None):
                 total_loss += loss.item() * len(target)
                 seen += len(target)
             validation_start = time.perf_counter()
-            val = evaluate(model, progress_batches(val_loader, f"{label} | validation"), device, criterion)
+            val = evaluate(model, val_batches, device, criterion)
             end = time.perf_counter()
             training_seconds += validation_start - start
             validation_seconds += end - validation_start
