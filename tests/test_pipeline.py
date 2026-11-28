@@ -1,5 +1,5 @@
 """Automated checks. Mock-data checks are NOT Food-101 model experiments."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 import sys
@@ -93,21 +93,20 @@ class PipelineTests(unittest.TestCase):
 
     def test_end_to_end_mock_training(self):
         resize_train = transforms.Compose([transforms.Resize((32,32)), transforms.ToTensor()])
-        stdout = StringIO()
+        stderr = StringIO()
         with tempfile.TemporaryDirectory() as d:
             with patch.object(train.datasets, "Food101", MockFood101), \
                  patch.object(train, "make_transforms", return_value=(resize_train, resize_train)), \
-                 redirect_stdout(stdout):
+                 redirect_stderr(stderr):
                 result = train.main([
                     "--data", d, "--output", d,
                     "--model", "cnn", "--epochs", "1", "--workers", "0",
                     "--max-train-per-class", "1", "--max-val-per-class", "1",
                     "--batch-size", "32", "--print-batches",
                 ])
-            output_text = stdout.getvalue()
-            self.assertIn("epoch 1/1 | training: 1/4 batches (25%)", output_text)
-            self.assertIn("epoch 1/1 | validation: 4/4 batches (100%)", output_text)
-            self.assertIn(" | ETA ", output_text)
+            output_text = stderr.getvalue()
+            self.assertIn("cnn | epoch 1/1", output_text)
+            self.assertIn("8/8", output_text)
             self.assertEqual(result["train_samples"], 101)
             self.assertEqual(result["validation_samples"], 101)
             self.assertTrue(result["pilot_subset"])
@@ -142,7 +141,7 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual([row["epoch"] for row in epochs], [1, 2])
             self.assertEqual(reports, [result])
             self.assertEqual(result["epoch"], max(epochs, key=lambda row: row["val_macro_f1"])["epoch"])
-            self.assertNotIn(" batches", output_text)
+            self.assertNotIn("BATCH_PROGRESS", output_text)
             self.assertEqual([timing["model"] for timing in timings], ["cnn"])
             self.assertAlmostEqual(
                 timings[0]["training_seconds"] + timings[0]["validation_seconds"],

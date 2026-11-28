@@ -6,7 +6,7 @@ partition is reserved for final evaluation.
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import csv
 from datetime import datetime, timezone
 import json
@@ -117,21 +117,40 @@ def balanced_pilot_indices(indices: np.ndarray, labels: np.ndarray, n_each: int,
     return np.asarray(chosen, dtype=np.int64)
 
 
-def progress_batches(loader, label):
-    """Log completed batches as plain lines so progress streams into Colab."""
-    total = len(loader)
-    step = max(1, (total + 9) // 10)
-    start = last_update = time.perf_counter()
-    print(f"{label}: starting ({total} batches)", flush=True)
+def progress_batches(loader, update, phase, offset=0):
+    update(offset, phase)
     for batch_number, batch in enumerate(loader, start=1):
         yield batch
-        now = time.perf_counter()
-        if batch_number in (1, total) or batch_number % step == 0 or now - last_update >= 10:
-            elapsed = now - start
-            remaining = elapsed * (total - batch_number) / batch_number
-            print(f"{label}: {batch_number}/{total} batches ({batch_number / total:.0%}) | "
-                  f"elapsed {elapsed:.1f}s | ETA {remaining:.1f}s", flush=True)
-            last_update = now
+        update(offset + batch_number, phase)
+
+
+@contextmanager
+def epoch_progress(args, epoch, total):
+    label = f"{args.model} | epoch {epoch}/{args.epochs}"
+    if args.batch_progress_events:
+        last_update = 0.0
+        last_phase = None
+
+        def update(completed, phase):
+            nonlocal last_update, last_phase
+            now = time.perf_counter()
+            if phase != last_phase or completed in (1, total) or now - last_update >= 0.25:
+                event = {"label": label, "phase": phase, "completed": completed, "total": total}
+                print("BATCH_PROGRESS " + json.dumps(event), flush=True)
+                last_update, last_phase = now, phase
+
+        yield update
+    elif args.print_batches:
+        from tqdm import tqdm
+
+        with tqdm(total=total, desc=label, unit="batch") as bar:
+            def update(completed, phase):
+                bar.set_postfix_str(phase, refresh=False)
+                bar.update(completed - bar.n)
+
+            yield update
+    else:
+        yield None
 
 
 def evaluate(model, batches, device, criterion):
@@ -179,7 +198,9 @@ def main(argv=None):
     parser.add_argument("--model", default="cnn", choices=("cnn", "resnet18"))
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument("--print-batches", action="store_true", help="Print training and validation batch progress")
+    progress = parser.add_mutually_exclusive_group()
+    progress.add_argument("--print-batches", action="store_true", help="Show a batch progress bar for each epoch")
+    progress.add_argument("--batch-progress-events", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--lr", type=float, default=None)
     parser.add_argument("--optimizer", choices=["adamw", "sgd"], default="adamw")
     parser.add_argument("--label-smoothing", type=float, default=0.0)
@@ -272,24 +293,25 @@ def main(argv=None):
             writer.writeheader()
         for epoch in range(1, args.epochs + 1):
             start = time.perf_counter()
-            train_batches, val_batches = train_loader, val_loader
-            if args.print_batches:
-                label = f"{args.model} | epoch {epoch}/{args.epochs}"
-                train_batches = progress_batches(train_loader, f"{label} | training")
-                val_batches = progress_batches(val_loader, f"{label} | validation")
-            model.train()
-            total_loss, seen = 0.0, 0
-            for images, target in train_batches:
-                images, target = images.to(device), target.to(device)
-                optimizer.zero_grad(set_to_none=True)
-                loss = criterion(model(images), target)
-                loss.backward()
-                optimizer.step()
-                total_loss += loss.item() * len(target)
-                seen += len(target)
-            validation_start = time.perf_counter()
-            val = evaluate(model, val_batches, device, criterion)
-            end = time.perf_counter()
+            train_total = len(train_loader)
+            with epoch_progress(args, epoch, train_total + len(val_loader)) as update:
+                train_batches, val_batches = train_loader, val_loader
+                if update is not None:
+                    train_batches = progress_batches(train_loader, update, "training")
+                    val_batches = progress_batches(val_loader, update, "validation", offset=train_total)
+                model.train()
+                total_loss, seen = 0.0, 0
+                for images, target in train_batches:
+                    images, target = images.to(device), target.to(device)
+                    optimizer.zero_grad(set_to_none=True)
+                    loss = criterion(model(images), target)
+                    loss.backward()
+                    optimizer.step()
+                    total_loss += loss.item() * len(target)
+                    seen += len(target)
+                validation_start = time.perf_counter()
+                val = evaluate(model, val_batches, device, criterion)
+                end = time.perf_counter()
             training_seconds += validation_start - start
             validation_seconds += end - validation_start
             row = {"epoch": epoch, "train_loss": total_loss / seen,
