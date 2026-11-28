@@ -10,6 +10,7 @@ from contextlib import ExitStack, contextmanager
 import csv
 from datetime import datetime, timezone
 import json
+import math
 import random
 import time
 import uuid
@@ -232,7 +233,7 @@ def main(argv=None):
     progress = parser.add_mutually_exclusive_group()
     progress.add_argument("--print-batches", action="store_true", help="Show a batch progress bar for each epoch")
     progress.add_argument("--batch-progress-events", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--lr", type=float, default=None)
+    parser.add_argument("--lr", type=float, default=None, help="Learning rate override for fresh or resumed training")
     parser.add_argument("--optimizer", choices=["adamw", "sgd"], default="adamw")
     parser.add_argument("--label-smoothing", type=float, default=0.0)
     parser.add_argument("--seed", type=int, default=42)
@@ -261,14 +262,15 @@ def main(argv=None):
             "model", "seed", "workers", "batch_size", "max_train_per_class",
             "max_val_per_class", "optimizer", "label_smoothing", "no_pretrained",
         )}
-        fixed_settings["lr"] = saved_config["resolved_lr"]
-        parser.set_defaults(**fixed_settings)
+        parser.set_defaults(lr=saved_config["resolved_lr"], **fixed_settings)
         args = parser.parse_args(argv)
         for name, value in fixed_settings.items():
             if getattr(args, name) != value:
                 parser.error(f"--resume requires the saved {name.replace('_', '-')} setting ({value})")
     if args.epochs < 1 or args.batch_size < 1:
         parser.error("--epochs and --batch-size must be positive")
+    if args.lr is not None and (not math.isfinite(args.lr) or args.lr < 0):
+        parser.error("--lr must be finite and nonnegative")
     if not 0 <= args.label_smoothing < 1:
         parser.error("--label-smoothing must be in [0, 1)")
     if args.max_train_per_class < 0 or args.max_val_per_class < 0:
@@ -332,15 +334,19 @@ def main(argv=None):
     }
     first_epoch = 1
     history = []
-    best_result = best_weights = None
+    best_result = best_weights = best_config = None
     training_seconds = validation_seconds = 0.0
     if checkpoint is not None:
         model.load_state_dict(checkpoint["state_dict"])
         optimizer.load_state_dict(checkpoint["optimizer"])
+        if lr != checkpoint["config"]["resolved_lr"]:
+            for group in optimizer.param_groups:
+                group["lr"] = lr
         restore_rng(checkpoint["rng"], device)
         first_epoch = checkpoint["epoch"] + 1
         history = checkpoint["history"]
         best_result = checkpoint["best_result"]
+        best_config = checkpoint.get("best_config", checkpoint["config"])
         best_weights = checkpoint["best_weights"]
         if best_weights is None:
             best_weights = checkpoint["state_dict"]
@@ -406,6 +412,7 @@ def main(argv=None):
                                "split": "stratified validation from official train", "pilot_subset": pilot,
                                "pretrained_weights_loaded": pretrained}
                 if run is not None:
+                    best_config = config
                     best_weights = {name: tensor.detach().to("cpu", copy=True)
                                     for name, tensor in model.state_dict().items()}
             if run is not None:
@@ -417,12 +424,13 @@ def main(argv=None):
                     "used_split": (torch.from_numpy(tr), torch.from_numpy(va)),
                     "history": history, "elapsed": (training_seconds, validation_seconds),
                     "best_result": best_result, "best_weights": None if improved else best_weights,
+                    "best_config": best_config,
                 })
                 if improved or epoch == first_epoch:
                     best_epoch = best_result["epoch"]
                     save_checkpoint(run / "best.pt", {
                         "state_dict": best_weights, "epoch": best_epoch,
-                        "metrics": history[best_epoch - 1], "config": config,
+                        "metrics": history[best_epoch - 1], "config": best_config,
                     })
                     (run / "best_result.json").write_text(json.dumps(best_result, indent=2))
                 writer.writerow(row)

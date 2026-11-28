@@ -163,6 +163,9 @@ class PipelineTests(unittest.TestCase):
                         "--max-train-per-class", "1", "--max-val-per-class", "1"]
             train.main([*settings, "--output", str(root / "initial"), "--epochs", "2"])
             initial = next((root / "initial").glob("*/last.pt"))
+            original_checkpoint = torch.load(initial, weights_only=True)
+            original_checkpoint.pop("best_config")
+            torch.save(original_checkpoint, initial)
             result = train.main(["--data", directory, "--resume", str(initial),
                                  "--output", str(root / "resumed"), "--epochs", "3"])
             train.main([*settings, "--output", str(root / "uninterrupted"), "--epochs", "3"])
@@ -179,6 +182,25 @@ class PipelineTests(unittest.TestCase):
                 torch.testing.assert_close(actual["state_dict"][name], tensor, rtol=0, atol=0)
             with resumed.with_name("metrics.csv").open(newline="") as metrics:
                 self.assertEqual([int(row["epoch"]) for row in csv.DictReader(metrics)], [1, 2, 3])
+
+            train.main(["--data", directory, "--resume", str(initial), "--lr", "0.0005",
+                        "--output", str(root / "lower_lr"), "--epochs", "3"])
+            lower_lr_path = next((root / "lower_lr").glob("*/last.pt"))
+            lower_lr = torch.load(lower_lr_path, weights_only=True)
+            self.assertEqual(lower_lr["config"]["resolved_lr"], 0.0005)
+            self.assertEqual(lower_lr["optimizer"]["param_groups"][0]["lr"], 0.0005)
+            original_steps = original_checkpoint["optimizer"]["state"][0]["step"].item()
+            self.assertEqual(lower_lr["optimizer"]["state"][0]["step"].item(), original_steps + 2)
+            old_best = torch.load(lower_lr_path.with_name("best.pt"), weights_only=True)
+            self.assertEqual(old_best["config"]["resolved_lr"], 0.001)
+
+            train.main(["--data", directory, "--resume", str(lower_lr_path),
+                        "--output", str(root / "continued"), "--epochs", "4"])
+            continued = next((root / "continued").glob("*/last.pt"))
+            continued_checkpoint = torch.load(continued, weights_only=True)
+            self.assertEqual(continued_checkpoint["optimizer"]["param_groups"][0]["lr"], 0.0005)
+            self.assertEqual(continued_checkpoint["best_config"]["resolved_lr"], 0.001)
+
             with redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
                 train.main(["--resume", str(initial), "--epochs", "3", "--batch-size", "32"])
             self.assertIn("--resume requires the saved batch-size setting (64)", errors.getvalue())

@@ -46,6 +46,8 @@ In Colab, set `EPOCHS` to the **total** epoch target and use `RESUME_FROM` to se
 
 For a local run, use `python train.py --resume runs/<run>/last.pt --epochs 20`. Supply `--data` if the dataset lives outside `./data`. Resuming restores the saved training settings, optimizer, split, and metric history. It writes to a new run directory. An interruption during an epoch resumes from the previous completed epoch. Older `best.pt` files can be used for evaluation and lack the state required by `--resume`.
 
+To change only the learning rate on resume, use `LEARNING_RATES = {'cnn': 0.0005}` in Colab or add `--lr 0.0005` to the local resume command. The override is applied after restoring the optimizer state. Omit the override to use the rate stored in `last.pt`.
+
 ### Save notebook changes to GitHub
 
 1. In Colab, choose **File → Save a copy in GitHub**. Select the repository and target branch, keep the path `Food101_Midterm_Run_in_Colab.ipynb` to update the existing notebook, and enter a commit message.
