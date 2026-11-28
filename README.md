@@ -30,20 +30,32 @@ These pilot numbers were taken from the Colab-generated Word results supplied by
 
 &emsp;Then select the repository, branch, and notebook. For a private repository, enable **Include private repositories** and authorize.
 
-2. If a GPU is available, select it under **Runtime → Change runtime type**. In **Check out the training code**, set `GIT_REF` to the branch, tag, or full commit SHA that matches the notebook you opened. The default is `main`. For a private repository, set `USE_PRIVATE_REPO` to `True` and add a GitHub token with read access to the repository in Colab Secrets as `GITHUB_TOKEN`. Enable notebook access for that secret.
+2. If a GPU is available, select it under **Runtime → Change runtime type**. For private repositories, the GitHub sign-in from step 1 is sufficient to open the notebook. The notebook includes the training script, so it needs no separate GitHub token.
 
-3. Run the cells in order and mount Google Drive when prompted. The notebook runs `train.py` from the Git checkout and reuses or downloads Food-101.
+3. Run the cells in order and mount Google Drive when prompted. The setup cell saves the compressed Food-101 archive to `My Drive/food101_project/food-101.tar.gz` on the first run. It can save an archive already downloaded in the current runtime. On a new runtime, it copies the cached archive from Drive and extracts it to local Colab storage. If you already have an extracted `food-101` folder in `My Drive/food101_project`, the notebook can also reuse it. The notebook runs the copy of `train.py` included in the branch you opened.
 
-4. Record the commit printed by the checkout cell. Keep the metrics, configuration, split indices, and checkpoints saved under `MyDrive/food101_midterm_runs`. Compare validation metrics with Table II in `Food101_Midterm_IEEE.pdf`.
+4. Follow the metrics and elapsed time printed after each completed epoch. Set `PRINT_BATCHES = True` in the experiment cell to show one progress bar per epoch. The bar counts completed training and validation batches toward a combined total. The setting defaults to `False`. After both models finish, the notebook prints their total training and validation times separately. These times exclude setup and downloads.
+
+5. Review the run settings, per-epoch metrics, and best epoch for each model in the notebook. Run the optional plot cell to compare validation accuracy and macro F1. Compare the metrics with Table II in `Food101_Midterm_IEEE.pdf`.
+
+By default, Colab writes run files to `My Drive/food101_project/runs`. Each completed epoch updates `last.pt` with the state needed to resume. Use `best.pt` for evaluation of the epoch with the highest validation macro F1. Set `SAVE_CHECKPOINTS = False` for a metrics-only run. The optional export cell saves metrics still in the runtime to Drive as JSON.
+
+### Resume training
+
+In Colab, set `EPOCHS` to the **total** epoch target and use `RESUME_FROM` to select the checkpoint. For example, to train only the CNN for five more epochs after epoch 15, set `EPOCHS = 20` and enter `RESUME_FROM = {'cnn': '/content/drive/MyDrive/food101_project/runs/<run>/last.pt'}` in the experiment cell.
+
+For a local run, use `python train.py --resume runs/<run>/last.pt --epochs 20`. Supply `--data` if the dataset lives outside `./data`. Resuming restores the saved training settings, optimizer, split, and metric history. It writes to a new run directory. An interruption during an epoch resumes from the previous completed epoch. Older `best.pt` files can be used for evaluation and lack the state required by `--resume`.
 
 ### Save notebook changes to GitHub
 
 1. In Colab, choose **File → Save a copy in GitHub**. Select the repository and target branch, keep the path `Food101_Midterm_Run_in_Colab.ipynb` to update the existing notebook, and enter a commit message.
 2. For team changes, save to a feature branch and open a pull request. Pull the latest branch changes before editing the notebook locally.
 
+When you update `train.py`, copy its contents into the notebook’s **Prepare the training script** code cell below the `%%writefile` line and commit both files together. The unit tests check that they match.
+
 ### Run locally
 
-For local runs, use Python 3.11 or 3.12. Install the dependencies, then run the two pilot models from the repository root. The first run downloads Food-101 if it is missing, and ResNet-18 downloads pretrained weights if they are missing. The script saves metrics and checkpoints under `runs/`.
+For local runs, use Python 3.11 or 3.12. Install the dependencies, then run the two pilot models from the repository root. The first run downloads Food-101 if it is missing, and ResNet-18 downloads pretrained weights if they are missing. The script saves metrics and checkpoints under `runs/` by default. Add `--no-save` to print results without writing run files. Add `--print-batches` to show a batch progress bar for each epoch.
 
 ```bash
 python -m pip install -r requirements.txt
