@@ -32,7 +32,7 @@ These pilot numbers were taken from the Colab-generated Word results supplied by
 
 2. If a GPU is available, select it under **Runtime → Change runtime type**. For private repositories, the GitHub sign-in from step 1 is sufficient to open the notebook. The notebook includes the training script, so it needs no separate GitHub token.
 
-3. Run the cells in order and mount Google Drive when prompted. The notebook runs the copy of `train.py` included in the notebook from the branch you opened. It reuses or downloads Food-101.
+3. Run the cells in order and mount Google Drive when prompted. The setup cell saves the compressed Food-101 archive to `My Drive/food101_project/food-101.tar.gz` on the first run. It can save an archive already downloaded in the current runtime. On a new runtime, it copies the cached archive from Drive and extracts it to local Colab storage. If you already have an extracted `food-101` folder in `My Drive/food101_project`, the notebook can also reuse it. The notebook runs the copy of `train.py` included in the branch you opened.
 
 4. Follow the metrics and elapsed time printed after each completed epoch. Set `PRINT_BATCHES = True` in the experiment cell to also show batch counts, elapsed time, and ETA during training and validation. The setting defaults to `False`. After both models finish, the notebook prints their total training and validation times separately. These times exclude setup and downloads.
 
