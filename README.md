@@ -38,7 +38,13 @@ These pilot numbers were taken from the Colab-generated Word results supplied by
 
 5. Review the run settings, per-epoch metrics, and best epoch for each model in the notebook. Run the optional plot cell to compare validation accuracy and macro F1. Compare the metrics with Table II in `Food101_Midterm_IEEE.pdf`.
 
-Colab runs with `--no-save`, so it displays results without exporting run files or checkpoints. Save the notebook with its outputs to keep the results after the runtime ends. Use a local run if you need a reusable model checkpoint.
+By default, Colab writes run files to `My Drive/food101_project/runs`. Each completed epoch updates `last.pt` with the state needed to resume. Use `best.pt` for evaluation of the epoch with the highest validation macro F1. Set `SAVE_CHECKPOINTS = False` for a metrics-only run. The optional export cell saves metrics still in the runtime to Drive as JSON.
+
+### Resume training
+
+In Colab, set `EPOCHS` to the **total** epoch target and use `RESUME_FROM` to select the checkpoint. For example, to train only the CNN for five more epochs after epoch 15, set `EPOCHS = 20` and enter `RESUME_FROM = {'cnn': '/content/drive/MyDrive/food101_project/runs/<run>/last.pt'}` in the experiment cell.
+
+For a local run, use `python train.py --resume runs/<run>/last.pt --epochs 20`. Supply `--data` if the dataset lives outside `./data`. Resuming restores the saved training settings, optimizer, split, and metric history. It writes to a new run directory. An interruption during an epoch resumes from the previous completed epoch. Older `best.pt` files can be used for evaluation and lack the state required by `--resume`.
 
 ### Save notebook changes to GitHub
 

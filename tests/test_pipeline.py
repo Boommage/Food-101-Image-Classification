@@ -1,5 +1,6 @@
 """Automated checks. Mock-data checks are NOT Food-101 model experiments."""
 from contextlib import redirect_stderr, redirect_stdout
+import csv
 from io import StringIO
 import json
 import sys
@@ -112,7 +113,7 @@ class PipelineTests(unittest.TestCase):
             self.assertTrue(result["pilot_subset"])
             run_dirs = list(Path(d).glob("cnn_*"))
             self.assertEqual(len(run_dirs), 1)
-            for filename in ("metrics.csv", "config.json", "split_indices.npz", "best.pt", "best_result.json"):
+            for filename in ("metrics.csv", "config.json", "split_indices.npz", "best.pt", "last.pt", "best_result.json"):
                 self.assertTrue((run_dirs[0] / filename).exists(), filename)
             assert json.loads((run_dirs[0] / "config.json").read_text())["test_partition_used"] is False
 
@@ -147,6 +148,40 @@ class PipelineTests(unittest.TestCase):
                 timings[0]["training_seconds"] + timings[0]["validation_seconds"],
                 sum(row["seconds"] for row in epochs), delta=0.03,
             )
+
+    def test_resume_matches_uninterrupted_training_and_retains_best_epoch(self):
+        train_transform = transforms.Compose([transforms.RandomCrop(32), transforms.ToTensor()])
+        val_transform = transforms.Compose([transforms.CenterCrop(32), transforms.ToTensor()])
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(train.datasets, "Food101", MockFood101), \
+             patch.object(train, "make_transforms", return_value=(train_transform, val_transform)), \
+             patch.object(train, "f1_score", return_value=0.25), \
+             patch.object(torch.cuda, "is_available", return_value=False), \
+             redirect_stdout(StringIO()):
+            root = Path(directory)
+            settings = ["--data", directory, "--batch-size", "64", "--seed", "7",
+                        "--max-train-per-class", "1", "--max-val-per-class", "1"]
+            train.main([*settings, "--output", str(root / "initial"), "--epochs", "2"])
+            initial = next((root / "initial").glob("*/last.pt"))
+            result = train.main(["--data", directory, "--resume", str(initial),
+                                 "--output", str(root / "resumed"), "--epochs", "3"])
+            train.main([*settings, "--output", str(root / "uninterrupted"), "--epochs", "3"])
+
+            resumed = next((root / "resumed").glob("*/last.pt"))
+            uninterrupted = next((root / "uninterrupted").glob("*/last.pt"))
+            actual = torch.load(resumed, weights_only=True)
+            expected = torch.load(uninterrupted, weights_only=True)
+            self.assertEqual(actual["epoch"], 3)
+            self.assertEqual(result["epoch"], 1)
+            self.assertEqual(torch.load(resumed.with_name("best.pt"), weights_only=True)["epoch"], 1)
+            self.assertEqual(torch.load(initial, weights_only=True)["epoch"], 2)
+            for name, tensor in expected["state_dict"].items():
+                torch.testing.assert_close(actual["state_dict"][name], tensor, rtol=0, atol=0)
+            with resumed.with_name("metrics.csv").open(newline="") as metrics:
+                self.assertEqual([int(row["epoch"]) for row in csv.DictReader(metrics)], [1, 2, 3])
+            with redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
+                train.main(["--resume", str(initial), "--epochs", "3", "--batch-size", "32"])
+            self.assertIn("--resume requires the saved batch-size setting (64)", errors.getvalue())
 
 
 if __name__ == "__main__":
