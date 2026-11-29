@@ -9,6 +9,23 @@ Can transfer learning with a pretrained CNN improve food-classification performa
 
 The team compares a Compact CNN trained from scratch (`cnn`) with an ImageNet-pretrained ResNet-18 (`resnet18`). Both models use the shared training/validation split, preprocessing, and training pipeline in `train.py`.
 
+## Full training and official test results
+
+Both models used the same 60,600 training and 15,150 validation images in a seed-42 stratified split of the official Food-101 training partition. The checkpoint with the highest validation macro F1 for each model was evaluated on all 25,250 images in the official test split.
+
+| Model | Epochs completed | Selected epoch | Validation top-1 | Validation macro F1 | Test top-1 | Test macro F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| Compact scratch CNN | 65 | 62 | 40.69% | 39.44% | 45.48% | 44.03% |
+| ImageNet-pretrained ResNet-18 | 20 | 13 | 74.15% | 74.18% | 79.06% | 79.06% |
+
+The initial full-data comparison gave both models 20 epochs on the same split with AdamW. The learning rates were model-specific from the start: 0.001 for the compact CNN and 0.0001 for pretrained ResNet-18. By the end of the initial 20-epoch runs, the best validation macro F1 was 28.35% for the CNN at epoch 17 and 74.18% for ResNet-18 at epoch 13.
+
+After the initial comparison, we continued training the CNN through epoch 65 to see how much further the baseline could improve. The final continuation used a lower learning rate of 0.00025 for epochs 51–65. The CNN's best validation macro F1 rose to 39.44% at epoch 62. The run history shows the improvement across the continuation, but does not isolate the contribution of the lower learning rate from the extra training.
+
+ResNet-18 led by 33.58 percentage points in test top-1 accuracy and 35.03 points in test macro F1. The held-out results compare the two selected configurations after CNN tuning. Food-101's authors manually reviewed the official test images and left the official training partition uncleaned. The difference in label quality may partly explain the roughly five-point test improvement for both models. [Food-101 paper](https://data.vision.ee.ethz.ch/cvl/datasets_extra/food-101/static/bossard_eccv14_food-101.pdf)
+
+The final test results and per-image predictions are in the team's Drive at `food101_project/test_evaluations/20261129T065523614539Z/`. The notebook's **Step 3** cell uses those exports and the two runs' `metrics.csv` files to produce figures and class-level summaries.
+
 ## Original Food-101 pilot results
 
 Each model trained for one epoch (seed 42, batch size 32) with 1,010 actual Food-101 training images (10 per class) and was evaluated on 505 validation images (5 per class). The official test partition was not evaluated.
