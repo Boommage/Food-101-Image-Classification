@@ -156,7 +156,7 @@ def epoch_progress(args, epoch, total):
         yield None
 
 
-def evaluate(model, batches, device, criterion):
+def evaluate(model, batches, device, criterion, *, include_predictions=False):
     model.eval()
     truths, predictions = [], []
     total_loss = 0.0
@@ -171,8 +171,8 @@ def evaluate(model, batches, device, criterion):
             truths.extend(labels.cpu().tolist())
             predictions.extend(scores.argmax(1).cpu().tolist())
     if not seen:
-        raise RuntimeError("Empty validation loader")
-    return {
+        raise RuntimeError("Empty evaluation loader")
+    result = {
         "loss": total_loss / seen,
         "top1_accuracy": float(accuracy_score(truths, predictions)),
         "macro_f1": float(f1_score(
@@ -180,6 +180,9 @@ def evaluate(model, batches, device, criterion):
         )),
         "num_examples": seen,
     }
+    if include_predictions:
+        result.update(targets=truths, predictions=predictions)
+    return result
 
 
 def set_seed(seed: int):
