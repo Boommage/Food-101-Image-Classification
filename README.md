@@ -23,6 +23,7 @@ Each evaluation writes to a new folder under `My Drive/food101_project/test_eval
 | `*_predictions.csv` | True label and five ranked predictions for each test image |
 | `test_metrics_summary.csv` | Model comparison and the share of images with the correct label ranked second through fifth |
 | `per_class_metrics.csv` and `class_confusions.csv` | Per-class precision, recall, F1, support, and top-5 accuracy, plus top-1 confusion counts |
+| `test_accuracy_comparison.pdf` | Test top-1 above test top-5, with a shared percentage scale |
 | `validation_curves.pdf` and `test_confusion_matrices.pdf` | Validation history and normalized test confusion matrices |
 
 Use test top-1 and macro F1 for the main comparison and test top-5 to show how often the correct class appeared in the shortlist. New training runs also record validation top-5. Older epoch histories have blank entries for that metric.
