@@ -15,7 +15,7 @@ The team compares a Compact CNN trained from scratch (`cnn`) with an ImageNet-pr
 
 In Colab, run the dataset setup and **Prepare the training script** cells, then run **Step 2** and **Step 3**. Step 2 uses the two validation-selected checkpoints listed in `test_runs` and evaluates them on all 25,250 official test images. Update `test_runs` if the final report uses different checkpoints. Training can be skipped when the selected `best.pt` files already exist in Drive.
 
-Step 2 keeps test results in the current Colab runtime. Step 3 displays the plots and copyable tables for the model comparison, per-epoch training and validation metrics, per-class test metrics, and confusion counts. Report output stays in the notebook. Keep or copy the notebook outputs before closing the runtime.
+Step 2 keeps test results in the current Colab runtime. Step 3 displays the plots and copyable tables for the model comparison, per-epoch training and validation metrics, per-class test metrics, and confusion counts. It also charts the five most frequent confusion pairs by combined count and the recall difference for each dish. Report output stays in the notebook. Keep or copy the notebook outputs before closing the runtime.
 
 To reuse a previously exported evaluation, mount Drive and set `REPORT_RUN_ID` in Step 3. The test top-5 results shown in the notebook came from `20261203T012506984921Z`.
 
