@@ -15,17 +15,9 @@ The team compares a Compact CNN trained from scratch (`cnn`) with an ImageNet-pr
 
 In Colab, run the dataset setup and **Prepare the training script** cells, then run **Step 2** and **Step 3**. Step 2 uses the two validation-selected checkpoints listed in `test_runs` and evaluates them on all 25,250 official test images. Update `test_runs` if the final report uses different checkpoints. Training can be skipped when the selected `best.pt` files already exist in Drive.
 
-Each evaluation writes to a new folder under `My Drive/food101_project/test_evaluations/`. Step 3 uses that folder automatically, or you can set `REPORT_RUN_ID` to reopen a specific run later.
+Step 2 keeps test results in the current Colab runtime. Step 3 displays the plots and copyable tables for the model comparison, per-epoch training and validation metrics, per-class test metrics, and confusion counts. Report output stays in the notebook. Keep or copy the notebook outputs before closing the runtime.
 
-| Output | Contents |
-|---|---|
-| `test_results.json` | Checkpoint run and epoch, test image count, loss, top-1, top-5, and macro F1 |
-| `*_predictions.csv` | True label and five ranked predictions for each test image |
-| `test_metrics_summary.csv` | Model comparison and the share of images with the correct label ranked second through fifth |
-| `per_class_metrics.csv` and `class_confusions.csv` | Per-class precision, recall, F1, support, and top-5 accuracy, plus top-1 confusion counts |
-| `validation_top5_curve.pdf` | Validation top-5 by epoch on a 1–65 axis, when the saved histories contain top-5 measurements |
-| `training_validation_curves.pdf` | Training and validation top-1 accuracy and loss by epoch for each model |
-| `validation_curves.pdf` and `test_confusion_matrices.pdf` | Validation history and normalized test confusion matrices |
+To reuse a previously exported evaluation, mount Drive and set `REPORT_RUN_ID` in Step 3. The test top-5 results shown in the notebook came from `20261203T012506984921Z`.
 
 Use test top-1 and macro F1 for the main comparison and test top-5 to show how often the correct class appeared in the shortlist.
 
@@ -77,7 +69,7 @@ These pilot numbers were taken from the Colab-generated Word results supplied by
 
 5. Review the run settings, per-epoch metrics, and best epoch for each model in the notebook. Run the optional plot cell to compare validation accuracy and macro F1. Compare the metrics with Table II in `Food101_Midterm_IEEE.pdf`.
 
-By default, Colab writes run files to `My Drive/food101_project/runs`. Each completed epoch updates `last.pt` with the state needed to resume. Use `best.pt` for evaluation of the epoch with the highest validation macro F1. Set `SAVE_CHECKPOINTS = False` for a metrics-only run. The optional export cell saves metrics still in the runtime to Drive as JSON.
+By default, Colab writes training run files to `My Drive/food101_project/runs`. Each completed epoch updates `last.pt` with the state needed to resume. Use `best.pt` for evaluation of the epoch with the highest validation macro F1. Set `SAVE_CHECKPOINTS = False` for a metrics-only run and use the notebook tables to review the results.
 
 ### Resume training
 
