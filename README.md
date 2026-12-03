@@ -23,10 +23,13 @@ Each evaluation writes to a new folder under `My Drive/food101_project/test_eval
 | `*_predictions.csv` | True label and five ranked predictions for each test image |
 | `test_metrics_summary.csv` | Model comparison and the share of images with the correct label ranked second through fifth |
 | `per_class_metrics.csv` and `class_confusions.csv` | Per-class precision, recall, F1, support, and top-5 accuracy, plus top-1 confusion counts |
-| `test_accuracy_comparison.pdf` | Test top-1 above test top-5, with a shared percentage scale |
+| `validation_top5_curve.pdf` | Validation top-5 by epoch on a 1–65 axis, when the saved histories contain top-5 measurements |
+| `training_validation_curves.pdf` | Training and validation top-1 accuracy and loss by epoch for each model |
 | `validation_curves.pdf` and `test_confusion_matrices.pdf` | Validation history and normalized test confusion matrices |
 
-Use test top-1 and macro F1 for the main comparison and test top-5 to show how often the correct class appeared in the shortlist. New training runs also record validation top-5. Older epoch histories have blank entries for that metric.
+Use test top-1 and macro F1 for the main comparison and test top-5 to show how often the correct class appeared in the shortlist.
+
+To check for overfitting, look for training accuracy to rise while validation accuracy stalls or falls, or for training loss to fall while validation loss rises. Training metrics use augmented images during optimization, and validation metrics use fixed preprocessing with the model in evaluation mode. New epochs record training top-1 and validation top-5. Historical runs that lack training accuracy can still produce both loss curves and the validation accuracy curve.
 
 ## Historical full training and official test results
 

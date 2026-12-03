@@ -382,8 +382,8 @@ def main(argv=None):
     with ExitStack() as files:
         if run is not None:
             metrics_file = files.enter_context((run / "metrics.csv").open("w", newline=""))
-            names = ["epoch", "train_loss", "val_loss", "val_top1_accuracy", "val_top5_accuracy",
-                     "val_macro_f1", "seconds"]
+            names = ["epoch", "train_loss", "val_loss", "train_top1_accuracy", "val_top1_accuracy",
+                     "val_top5_accuracy", "val_macro_f1", "seconds"]
             writer = csv.DictWriter(metrics_file, fieldnames=names)
             writer.writeheader()
             writer.writerows(history)
@@ -398,20 +398,25 @@ def main(argv=None):
                     val_batches = progress_batches(val_loader, update, "validation", offset=train_total)
                 model.train()
                 total_loss, seen = 0.0, 0
+                correct = torch.zeros((), dtype=torch.long, device=device)
                 for images, target in train_batches:
                     images, target = images.to(device), target.to(device)
                     optimizer.zero_grad(set_to_none=True)
-                    loss = criterion(model(images), target)
+                    scores = model(images)
+                    loss = criterion(scores, target)
                     loss.backward()
                     optimizer.step()
                     total_loss += loss.item() * len(target)
+                    correct += scores.detach().argmax(dim=1).eq(target).sum()
                     seen += len(target)
+                train_top1 = correct.item() / seen
                 validation_start = time.perf_counter()
                 val = evaluate(model, val_batches, device, criterion)
                 end = time.perf_counter()
             training_seconds += validation_start - start
             validation_seconds += end - validation_start
             row = {"epoch": epoch, "train_loss": total_loss / seen,
+                   "train_top1_accuracy": train_top1,
                    "val_loss": val["loss"], "val_top1_accuracy": val["top1_accuracy"],
                    "val_top5_accuracy": val["top5_accuracy"],
                    "val_macro_f1": val["macro_f1"],

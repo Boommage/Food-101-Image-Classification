@@ -154,6 +154,7 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(len(configs), 1)
             self.assertEqual(configs[0]["train_samples"], 101)
             self.assertEqual([row["epoch"] for row in epochs], [1, 2])
+            self.assertTrue(all(0 <= row["train_top1_accuracy"] <= 1 for row in epochs))
             self.assertEqual(reports, [result])
             self.assertEqual(result["epoch"], max(epochs, key=lambda row: row["val_macro_f1"])["epoch"])
             self.assertNotIn("BATCH_PROGRESS", output_text)
@@ -180,8 +181,10 @@ class PipelineTests(unittest.TestCase):
             original_checkpoint = torch.load(initial, weights_only=True)
             original_checkpoint.pop("best_config")
             original_checkpoint["best_result"].pop("val_top5_accuracy")
+            original_checkpoint["best_result"].pop("train_top1_accuracy")
             for row in original_checkpoint["history"]:
                 row.pop("val_top5_accuracy")
+                row.pop("train_top1_accuracy")
             torch.save(original_checkpoint, initial)
             result = train.main(["--data", directory, "--resume", str(initial),
                                  "--output", str(root / "resumed"), "--epochs", "3"])
@@ -202,6 +205,8 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual([int(row["epoch"]) for row in rows], [1, 2, 3])
             self.assertEqual([row["val_top5_accuracy"] for row in rows[:2]], ["", ""])
             self.assertEqual(float(rows[2]["val_top5_accuracy"]), expected["history"][2]["val_top5_accuracy"])
+            self.assertEqual([row["train_top1_accuracy"] for row in rows[:2]], ["", ""])
+            self.assertEqual(float(rows[2]["train_top1_accuracy"]), expected["history"][2]["train_top1_accuracy"])
 
             train.main(["--data", directory, "--resume", str(initial), "--lr", "0.0005",
                         "--output", str(root / "lower_lr"), "--epochs", "3"])
