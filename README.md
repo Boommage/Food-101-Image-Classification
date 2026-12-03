@@ -1,7 +1,9 @@
-# Food-101 Midterm Submission - IEEE Conference Format
+# Food-101 Classification
 
 **Team:** Cong Le, DJ Brown, Victor Perez  
 **Course:** COSC 50523 - Deep Learning, Fall 2026
+
+`Food101_Midterm_IEEE.pdf` is the historical midterm submission. Use the evaluation workflow below to generate metrics and figures for the final report.
 
 ## Research question
 
@@ -9,7 +11,23 @@ Can transfer learning with a pretrained CNN improve food-classification performa
 
 The team compares a Compact CNN trained from scratch (`cnn`) with an ImageNet-pretrained ResNet-18 (`resnet18`). Both models use the shared training/validation split, preprocessing, and training pipeline in `train.py`.
 
-## Full training and official test results
+## Final report evaluation
+
+In Colab, run the dataset setup and **Prepare the training script** cells, then run **Step 2** and **Step 3**. Step 2 uses the two validation-selected checkpoints listed in `test_runs` and evaluates them on all 25,250 official test images. Update `test_runs` if the final report uses different checkpoints. Training can be skipped when the selected `best.pt` files already exist in Drive.
+
+Each evaluation writes to a new folder under `My Drive/food101_project/test_evaluations/`. Step 3 uses that folder automatically, or you can set `REPORT_RUN_ID` to reopen a specific run later.
+
+| Output | Contents |
+|---|---|
+| `test_results.json` | Checkpoint run and epoch, test image count, loss, top-1, top-5, and macro F1 |
+| `*_predictions.csv` | True label and five ranked predictions for each test image |
+| `test_metrics_summary.csv` | Model comparison and the share of images with the correct label ranked second through fifth |
+| `per_class_metrics.csv` and `class_confusions.csv` | Per-class precision, recall, F1, support, and top-5 accuracy, plus top-1 confusion counts |
+| `validation_curves.pdf` and `test_confusion_matrices.pdf` | Validation history and normalized test confusion matrices |
+
+Use test top-1 and macro F1 for the main comparison and test top-5 to show how often the correct class appeared in the shortlist. New training runs also record validation top-5. Older epoch histories have blank entries for that metric.
+
+## Historical full training and official test results
 
 Both models used the same 60,600 training and 15,150 validation images in a seed-42 stratified split of the official Food-101 training partition. The checkpoint with the highest validation macro F1 for each model was evaluated on all 25,250 images in the official test split.
 
@@ -24,7 +42,7 @@ After the initial comparison, we continued training the CNN through epoch 65 to 
 
 ResNet-18 led by 33.58 percentage points in test top-1 accuracy and 35.03 points in test macro F1. The held-out results compare the two selected configurations after CNN tuning. Food-101's authors manually reviewed the official test images and left the official training partition uncleaned. The difference in label quality may partly explain the roughly five-point test improvement for both models. [Food-101 paper](https://data.vision.ee.ethz.ch/cvl/datasets_extra/food-101/static/bossard_eccv14_food-101.pdf)
 
-The final test results and per-image predictions are in the team's Drive at `food101_project/test_evaluations/20261129T065523614539Z/`. The notebook's **Step 3** cell uses those exports and the two runs' `metrics.csv` files to produce figures and class-level summaries.
+The historical test results and top-1 predictions are in the team's Drive at `food101_project/test_evaluations/20261129T065523614539Z/`. Use a fresh Step 2 evaluation to measure test top-5.
 
 ## Original Food-101 pilot results
 

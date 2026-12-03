@@ -92,6 +92,20 @@ class PipelineTests(unittest.TestCase):
         opt.step()
         self.assertTrue(np.isfinite(loss.item()))
 
+    def test_evaluate_reports_ranked_hits_across_batches(self):
+        scores = torch.arange(101, 0, -1, dtype=torch.float32).repeat(4, 1)
+        batches = [
+            (scores, torch.tensor([0, 2, 4, 5])),
+            (torch.zeros(1, 101), torch.tensor([4])),
+        ]
+        result = train.evaluate(torch.nn.Identity(), batches, torch.device("cpu"),
+                                torch.nn.CrossEntropyLoss(), include_predictions=True)
+        self.assertEqual(result["num_examples"], 5)
+        self.assertEqual(result["top1_accuracy"], 0.2)
+        self.assertEqual(result["top5_accuracy"], 0.8)
+        self.assertEqual(result["predictions"], [0] * 5)
+        self.assertEqual(result["top5_predictions"], [[0, 1, 2, 3, 4]] * 5)
+
     def test_end_to_end_mock_training(self):
         resize_train = transforms.Compose([transforms.Resize((32,32)), transforms.ToTensor()])
         stderr = StringIO()
@@ -165,6 +179,9 @@ class PipelineTests(unittest.TestCase):
             initial = next((root / "initial").glob("*/last.pt"))
             original_checkpoint = torch.load(initial, weights_only=True)
             original_checkpoint.pop("best_config")
+            original_checkpoint["best_result"].pop("val_top5_accuracy")
+            for row in original_checkpoint["history"]:
+                row.pop("val_top5_accuracy")
             torch.save(original_checkpoint, initial)
             result = train.main(["--data", directory, "--resume", str(initial),
                                  "--output", str(root / "resumed"), "--epochs", "3"])
@@ -181,7 +198,10 @@ class PipelineTests(unittest.TestCase):
             for name, tensor in expected["state_dict"].items():
                 torch.testing.assert_close(actual["state_dict"][name], tensor, rtol=0, atol=0)
             with resumed.with_name("metrics.csv").open(newline="") as metrics:
-                self.assertEqual([int(row["epoch"]) for row in csv.DictReader(metrics)], [1, 2, 3])
+                rows = list(csv.DictReader(metrics))
+            self.assertEqual([int(row["epoch"]) for row in rows], [1, 2, 3])
+            self.assertEqual([row["val_top5_accuracy"] for row in rows[:2]], ["", ""])
+            self.assertEqual(float(rows[2]["val_top5_accuracy"]), expected["history"][2]["val_top5_accuracy"])
 
             train.main(["--data", directory, "--resume", str(initial), "--lr", "0.0005",
                         "--output", str(root / "lower_lr"), "--epochs", "3"])

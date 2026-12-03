@@ -159,6 +159,8 @@ def epoch_progress(args, epoch, total):
 def evaluate(model, batches, device, criterion, *, include_predictions=False):
     model.eval()
     truths, predictions = [], []
+    top5_predictions = []
+    top5_correct = 0
     total_loss = 0.0
     seen = 0
     with torch.inference_mode():
@@ -169,19 +171,25 @@ def evaluate(model, batches, device, criterion, *, include_predictions=False):
             total_loss += loss.item() * len(labels)
             seen += len(labels)
             truths.extend(labels.cpu().tolist())
-            predictions.extend(scores.argmax(1).cpu().tolist())
+            # Stable sorting retains argmax's first-class tie break.
+            ranked = scores.argsort(dim=1, descending=True, stable=True)[:, :5]
+            predictions.extend(ranked[:, 0].cpu().tolist())
+            top5_correct += ranked.eq(labels[:, None]).any(dim=1).sum().item()
+            if include_predictions:
+                top5_predictions.extend(ranked.cpu().tolist())
     if not seen:
         raise RuntimeError("Empty evaluation loader")
     result = {
         "loss": total_loss / seen,
         "top1_accuracy": float(accuracy_score(truths, predictions)),
+        "top5_accuracy": top5_correct / seen,
         "macro_f1": float(f1_score(
             truths, predictions, labels=list(range(NUM_CLASSES)), average="macro", zero_division=0
         )),
         "num_examples": seen,
     }
     if include_predictions:
-        result.update(targets=truths, predictions=predictions)
+        result.update(targets=truths, predictions=predictions, top5_predictions=top5_predictions)
     return result
 
 
@@ -374,7 +382,8 @@ def main(argv=None):
     with ExitStack() as files:
         if run is not None:
             metrics_file = files.enter_context((run / "metrics.csv").open("w", newline=""))
-            names = ["epoch", "train_loss", "val_loss", "val_top1_accuracy", "val_macro_f1", "seconds"]
+            names = ["epoch", "train_loss", "val_loss", "val_top1_accuracy", "val_top5_accuracy",
+                     "val_macro_f1", "seconds"]
             writer = csv.DictWriter(metrics_file, fieldnames=names)
             writer.writeheader()
             writer.writerows(history)
@@ -404,6 +413,7 @@ def main(argv=None):
             validation_seconds += end - validation_start
             row = {"epoch": epoch, "train_loss": total_loss / seen,
                    "val_loss": val["loss"], "val_top1_accuracy": val["top1_accuracy"],
+                   "val_top5_accuracy": val["top5_accuracy"],
                    "val_macro_f1": val["macro_f1"],
                    "seconds": round(end - start, 2)}
             history.append(row)
