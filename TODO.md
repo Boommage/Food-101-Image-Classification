@@ -14,6 +14,6 @@
 
 ## 3. Add exact model architecture diagrams (missing)
 
-- [ ] Have a team member trace the models from the active training code and Colab notebook. Check the instantiated layers, tensor shapes, and parameter counts against the models used for the reported runs.
-- [ ] Draw the Compact CNN and ResNet-18 as implemented, plus any added architecture included in the final comparison. Show the input shape, layer or stage order, channel counts, spatial dimensions, pooling, and the 101-output classifier. Show the residual shortcuts and downsampling paths for ResNet-18.
+- [x] Have a team member trace the models from the active training code and Colab notebook. Check the instantiated layers, tensor shapes, and parameter counts against the models used for the reported runs.
+- [x] Draw the Compact CNN and ResNet-18 as implemented, plus any added architecture included in the final comparison. Show the input shape, layer or stage order, channel counts, spatial dimensions, pooling, and the 101-output classifier. Show the residual shortcuts and downsampling paths for ResNet-18.
 - [ ] Add the verified diagrams to the final report's methodology section.
