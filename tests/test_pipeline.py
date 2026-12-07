@@ -74,7 +74,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_models_forward_backward_and_param_counts(self):
         for model_name, expected in [
-            ("cnn", 106725), ("resnet18", 11228325)
+            ("cnn", 106725), ("resnet18", 11228325), ("efficientnet_b0", 4136929)
         ]:
             model = train.build_model(model_name, pretrained=False)
             self.assertEqual(sum(p.numel() for p in model.parameters()), expected)

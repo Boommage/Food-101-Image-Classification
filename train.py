@@ -1,6 +1,6 @@
-"""Train the Compact CNN or pretrained ResNet-18 on Food-101.
+"""Train the Compact CNN, ResNet-18, or EfficientNet-B0 on Food-101.
 
-Both models use the shared data split and preprocessing. The official test
+All models use the shared data split and preprocessing. The official test
 partition is reserved for final evaluation.
 """
 from __future__ import annotations
@@ -26,6 +26,7 @@ from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, models, transforms
 
 NUM_CLASSES = 101
+PRETRAINED_MODELS = ("resnet18", "efficientnet_b0")
 MEAN = [0.485, 0.456, 0.406]
 STD = [0.229, 0.224, 0.225]
 
@@ -62,6 +63,11 @@ def build_model(name: str, pretrained: bool = True) -> nn.Module:
     if name == "resnet18":
         net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT if pretrained else None)
         net.fc = nn.Linear(net.fc.in_features, NUM_CLASSES)
+        return net
+    if name == "efficientnet_b0":
+        weights = models.EfficientNet_B0_Weights.IMAGENET1K_V1 if pretrained else None
+        net = models.efficientnet_b0(weights=weights)
+        net.classifier[-1] = nn.Linear(net.classifier[-1].in_features, NUM_CLASSES)
         return net
     raise ValueError(f"Unsupported model: {name}")
 
@@ -238,7 +244,7 @@ def main(argv=None):
     parser.add_argument("--no-save", action="store_true", help="Print results without writing run files")
     parser.add_argument("--split-file", type=Path, default=None, help="Reuse a saved training/validation split")
     parser.add_argument("--resume", type=Path, help="Resume from a last.pt checkpoint using its training settings")
-    parser.add_argument("--model", default="cnn", choices=("cnn", "resnet18"))
+    parser.add_argument("--model", default="cnn", choices=("cnn", *PRETRAINED_MODELS))
     parser.add_argument("--epochs", type=int, default=1, help="Total epoch target, including completed epochs")
     parser.add_argument("--batch-size", type=int, default=32)
     progress = parser.add_mutually_exclusive_group()
@@ -289,7 +295,7 @@ def main(argv=None):
 
     set_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    pretrained = args.model == "resnet18" and not args.no_pretrained
+    pretrained = args.model in PRETRAINED_MODELS and not args.no_pretrained
     if args.profile_only and pretrained:
         pretrained = False  # Network/weights not needed for a structural check.
     if not args.profile_only:

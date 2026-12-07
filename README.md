@@ -23,6 +23,18 @@ Use test top-1 and macro F1 for the main comparison and test top-5 to show how o
 
 To check for overfitting, look for training accuracy to rise while validation accuracy stalls or falls, or for training loss to fall while validation loss rises. Training metrics use augmented images during optimization, and validation metrics use fixed preprocessing with the model in evaluation mode. New epochs record training top-1 and validation top-5. Historical runs that lack training accuracy can still produce both loss curves and the validation accuracy curve.
 
+### Step 4 — Evaluate a smaller pretrained model
+
+Can ImageNet-pretrained EfficientNet-B0 retain ResNet-18's Food-101 accuracy with fewer parameters? With 101 output classes, EfficientNet-B0 has 4,136,929 parameters versus ResNet-18's 11,228,325, a 63.2% reduction. The experiment measures the change in test performance for that reduction. The learning-rate trials show how quickly two settings improve validation performance under the same training conditions.
+
+1. In Colab, run the dataset setup and **Prepare the training script**, then run **Step 4**. Step 4 uses the historical Compact CNN and ResNet-18 results, so you can skip Steps 2 and 3 when running this experiment alone.
+2. The training cell fine-tunes EfficientNet-B0 at `1e-4` and `3e-4` for four epochs each using AdamW, standard cross-entropy, batch size 32, and the same seed-42 Food-101 split and 224 × 224 preprocessing. It compares validation macro F1 at epoch 4. The `3e-4` run advances if its lead exceeds 0.5 percentage points. Otherwise the `1e-4` run advances. The selected run continues from `last.pt` through epoch 16, for 20 training epochs across both trials.
+3. The evaluation cell uses the selected run's highest-validation-macro-F1 checkpoint and evaluates all 25,250 official test images. It reports top-1, top-5, macro F1, and the differences from ResNet-18 alongside parameter counts and each model's training budget. The final EfficientNet-B0 run has 16 epochs versus ResNet-18's 20, which matters when interpreting the comparison.
+
+The training cell saves `efficientnet_validation_learning_curve.png` with both learning-rate trials, the selected run through epoch 16, and the checkpoint used for testing. The final plotting cell reads `summary.json` and saves `test_performance_vs_parameters.png` with test macro F1 and top-1 accuracy against parameter count on a log scale. Rerun the plotting cell to regenerate the test figure from saved results.
+
+Training artifacts, figures, and `summary.json` are saved under `My Drive/food101_project/step4/<STEP4_RUN_ID>/`. After a Colab interruption, rerun setup, preparation, and the Step 4 training cell with the same `STEP4_RUN_ID` to use the latest saved checkpoints. Use a new ID for an independent experiment. The trainer also supports standalone EfficientNet-B0 runs locally with `--model efficientnet_b0`.
+
 ## Historical full training and official test results
 
 Both models used the same 60,600 training and 15,150 validation images in a seed-42 stratified split of the official Food-101 training partition. The checkpoint with the highest validation macro F1 for each model was evaluated on all 25,250 images in the official test split.

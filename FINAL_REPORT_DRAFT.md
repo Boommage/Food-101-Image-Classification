@@ -11,6 +11,8 @@ We compared a compact convolutional neural network trained from scratch with an 
 
 Food classification requires a model to distinguish dishes that may share ingredients, textures, or presentation styles. A dish can also look substantially different across photographs. We asked whether an ImageNet-pretrained ResNet-18 would improve Food-101 classification performance relative to a compact CNN trained from scratch under a shared evaluation protocol. Food-101 provides 101 dish categories and a predefined test split for comparing models. [Food-101 dataset and paper](https://data.vision.ee.ethz.ch/cvl/vision2/datasets_extra/food-101/)
 
+Our follow-up asks how much of ResNet-18's Food-101 performance a smaller pretrained model can retain. EfficientNet-B0 has 4,136,929 parameters with a 101-class output layer, 63.2% fewer than the ResNet-18 configuration. The comparison will quantify the change in test accuracy and macro F1 at that smaller model size. [EfficientNet paper](https://proceedings.mlr.press/v97/tan19a.html)
+
 *[Optional image. Add two visually similar dishes and describe what makes them difficult to distinguish.]*
 
 ## 2. Data and methods
@@ -25,6 +27,10 @@ Top-1 accuracy is the share of images for which the highest-scoring class matche
 
 *[Optional diagram. Show the data split, the two training paths, checkpoint selection on validation macro F1, and evaluation on the shared test set.]*
 
+### EfficientNet-B0 follow-up protocol
+
+Notebook Step 4 fine-tunes ImageNet-pretrained EfficientNet-B0 on the same seed-42 training and validation split with the same image preprocessing. Two runs use AdamW, standard cross-entropy, and batch size 32. Only the learning rate differs, at 0.0001 and 0.0003. The higher rate advances if it leads by more than 0.5 percentage points in validation macro F1 after four epochs. Otherwise we continue with 0.0001, the ResNet-18 learning rate. The selected run continues through epoch 16, using 20 training epochs across the two trials. Its highest-validation-macro-F1 checkpoint is evaluated on the same official test set as the historical baselines.
+
 ## 3. Results
 
 | Model | Epochs trained | Selected epoch | Validation top-1 | Validation macro F1 | Test top-1 | Test top-5 | Test macro F1 |
@@ -37,6 +43,14 @@ On the official test set, ResNet-18 led by 33.58 percentage points in top-1 accu
 Within the initial 20-epoch comparison, the compact CNN reached a best validation macro F1 of 28.35% at epoch 17. ResNet-18 reached 74.18% at epoch 13. Extending the compact CNN run improved its best validation macro F1 to 39.44% at epoch 62. The continuation combined additional epochs with a later learning-rate reduction, so their individual effects remain unresolved.
 
 *[Insert Figure 1 from notebook Step 3. Validation top-1 accuracy and macro F1 by epoch, with the selected checkpoint marked for each model.]*
+
+### EfficientNet-B0 follow-up results
+
+*Pending Step 4. Report epoch-4 validation macro F1 at each learning rate, the selected rate and checkpoint epoch, and official test top-1, top-5, and macro F1. Compare the test metrics with the historical ResNet-18 results in percentage points alongside the parameter reduction.*
+
+*[Insert `test_performance_vs_parameters.png` from Step 4. The two panels show official-test macro F1 and top-1 accuracy against parameter count on a log scale. The caption reports the EfficientNet-B0 versus ResNet-18 differences and the 16- and 20-epoch training budgets.]*
+
+*[Insert `efficientnet_validation_learning_curve.png` from Step 4. Both learning rates are shown through epoch 4 and the selected run through epoch 16. The star marks the checkpoint used for the official test evaluation.]*
 
 ## 4. Learning curves and error analysis
 
@@ -55,6 +69,8 @@ The confusion matrices show which mistakes persisted across the two models. For 
 ## 5. Limitations and follow-up
 
 The two configurations share the data split, preprocessing protocol, checkpoint-selection metric, and official test set. They also differ in architecture, parameter count, weight initialization, learning rate, and total training epochs. A matched comparison of ResNet-18 with random versus ImageNet initialization would help isolate the contribution of pretraining. Repeating that comparison across multiple seeds would show how sensitive the result is to training randomness.
+
+The EfficientNet-B0 follow-up compares trained configurations with different epoch budgets, 16 for the selected EfficientNet-B0 run and 20 for ResNet-18. The four-epoch learning-rate trial measures early validation performance for one seed. Parameter count measures model size in this comparison. Inference latency would require a separate measurement on the target hardware.
 
 *[Add any course-specific limitations, team observations, or experiments you want to pursue.]*
 
