@@ -1,74 +1,144 @@
-# Food-101 Midterm Submission - IEEE Conference Format
+# Food-101 Image Classification
 
-**Team:** Cong Le, DJ Brown, Victor Perez  
-**Course:** COSC 50523 - Deep Learning, Fall 2026
+**Team:** Cong Le, DJ Brown, and Victor Perez
 
-## Research question
+**Course:** COSC 50523, Deep Learning, Fall 2026
 
-Can transfer learning with a pretrained CNN improve food-classification performance compared with a small CNN trained from scratch under the same evaluation protocol?
+We classify food photographs into 101 dish categories and compare test accuracy and model size for a compact CNN trained from scratch, a fine-tuned ResNet-18, and a fine-tuned EfficientNet-B0. The pretrained models start with ImageNet weights and are fine-tuned end to end.
 
-The team compares a Compact CNN trained from scratch (`cnn`) with an ImageNet-pretrained ResNet-18 (`resnet18`). Both models use the shared training/validation split, preprocessing, and training pipeline in `train.py`.
+[Final IEEE report](final_report.pdf) · [Presentation](Food-101%20Presentation.pptx.pdf) · [Colab notebook](Food101_Midterm_Run_in_Colab.ipynb)
 
-## Original Food-101 pilot results
+## Dataset and results
 
-Each model trained for one epoch (seed 42, batch size 32) with 1,010 actual Food-101 training images (10 per class) and was evaluated on 505 validation images (5 per class). The official test partition was not evaluated.
+The official Food-101 training partition contains 75,750 images. A class-stratified split with seed 42 assigns 60,600 images to training and 15,150 to validation, with 600 and 150 images per class, respectively. Training uses random resized crops to 224 × 224. Validation and test images are resized to 256 pixels on the shorter side, then center-cropped to 224 × 224. All three splits use ImageNet normalization. The official test split contains 25,250 images and is reserved for final evaluation.
 
-| Model | Train loss | Validation loss | Validation top-1 | Validation macro F1 | Learning rate |
-|---|---:|---:|---:|---:|---:|
-| Compact scratch CNN | 4.6764 | 4.5794 | 2.38% | 0.74% | 0.001 |
-| ImageNet-pretrained ResNet-18 | 4.6728 | 4.3369 | 9.50% | 7.04% | 0.0001 |
+| Model | CLI name | Parameters | Run epochs | Selected epoch | Test top-1 | Test top-5 | Test macro F1 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Compact CNN | `cnn` | 106,725 | 65 | 62 | 45.48% | 73.27% | 44.03% |
+| ResNet-18 | `resnet18` | 11,228,325 | 20 | 13 | 79.06% | 94.67% | 79.06% |
+| EfficientNet-B0 | `efficientnet_b0` | 4,136,929 | 16 | 15 | 85.80% | 97.19% | 85.77% |
 
-These pilot numbers were taken from the Colab-generated Word results supplied by the team. The original training metrics files (`metrics.csv`, `best_result.json`) and checkpoints were not provided, so they have not been independently audited. Retain/export those files for verification when available; do not confuse the software tests run on mock inputs with the real-image pilot.
+Checkpoints were selected by validation macro F1. EfficientNet-B0 scored 6.74 percentage points higher in test top-1 accuracy than ResNet-18 and used 63.2% fewer parameters. The runs used different learning-rate schedules, epoch counts, and tuning budgets, so these results compare the trained configurations. The EfficientNet-B0 row counts the 16 epochs in the selected run. Its two trials and continuation consumed 20 epochs in total.
 
-## How to reproduce the pilot
+## Run in Colab
 
-### Run in Google Colab
+1. [Open the notebook in Colab](https://colab.research.google.com/github/Boommage/Food-101-Image-Classification/blob/final/Food101_Midterm_Run_in_Colab.ipynb), select a GPU runtime, and run the environment and dataset setup cells. Mount your Google Drive when prompted. The setup caches the Food-101 archive in `My Drive/food101_project/` and normally extracts it to the Colab runtime.
+2. Run **Prepare the training script** to write the notebook's embedded copy of [`train.py`](train.py).
+3. Use **Train or resume Food-101 models** for the compact CNN and ResNet-18. The notebook contains the team's checkpoint paths. For a fresh run, set `RESUME_FROM = {}`, set `MODELS = ('cnn',)` or `('resnet18',)`, and set `EPOCHS` and `LEARNING_RATES` from the schedule below. Leave `TRAIN_PER_CLASS` and `VAL_PER_CLASS` at zero for full training. On continuation, set `RESUME_FROM` to a mapping from the model's CLI name to your last saved `last.pt`, and set `EPOCHS` to the new total epoch target. Keep `SAVE_CHECKPOINTS = True` for later evaluation.
+4. In **Evaluate the frozen checkpoints on the official test split**, update `test_runs` with your compact CNN and ResNet-18 run-folder names and the selected epochs recorded in their `best_result.json` files. The cell loads each run's `best.pt` from `My Drive/food101_project/runs/`. Run **Generate figures and statistics for the final report** in the same runtime for learning curves, per-class metrics, and error analysis. The live test predictions are held in memory. Save or copy the outputs you want to keep.
+5. For EfficientNet-B0, run the training cell that defines `STEP4_RUN_ID`, then run the evaluation and plotting cells directly below it. Keep that ID to resume an interrupted experiment and change it to start an independent run. The cells save the learning curve, `summary.json`, and the parameter-count comparison plot under the experiment's Drive directory. The comparison plot uses the reported CNN and ResNet-18 scores as shipped. To compare new runs, replace those baseline rows in the evaluation cell with your own scores and checkpoint information before generating the plot.
 
-1. [Open the Food-101 notebook in Colab](https://colab.research.google.com/github/Boommage/Food-101-Image-Classification/blob/main/Food101_Midterm_Run_in_Colab.ipynb). To open a different branch or a private copy, use:
+The repository contains the report, charts, and code. The original trained checkpoints are stored separately. Use your own checkpoints for a fresh evaluation, or read the saved notebook outputs to inspect the reported run.
 
-&emsp;**File → Open notebook → GitHub**
+## Run locally
 
-&emsp;Then select the repository, branch, and notebook. For a private repository, enable **Include private repositories** and authorize.
-
-2. If a GPU is available, select it under **Runtime → Change runtime type**. For private repositories, the GitHub sign-in from step 1 is sufficient to open the notebook. The notebook includes the training script, so it needs no separate GitHub token.
-
-3. Run the cells in order and mount Google Drive when prompted. The setup cell saves the compressed Food-101 archive to `My Drive/food101_project/food-101.tar.gz` on the first run. It can save an archive already downloaded in the current runtime. On a new runtime, it copies the cached archive from Drive and extracts it to local Colab storage. If you already have an extracted `food-101` folder in `My Drive/food101_project`, the notebook can also reuse it. The notebook runs the copy of `train.py` included in the branch you opened.
-
-4. Follow the metrics and elapsed time printed after each completed epoch. Set `PRINT_BATCHES = True` in the experiment cell to show one progress bar per epoch. The bar counts completed training and validation batches toward a combined total. The setting defaults to `False`. After both models finish, the notebook prints their total training and validation times separately. These times exclude setup and downloads.
-
-5. Review the run settings, per-epoch metrics, and best epoch for each model in the notebook. Run the optional plot cell to compare validation accuracy and macro F1. Compare the metrics with Table II in `Food101_Midterm_IEEE.pdf`.
-
-By default, Colab writes run files to `My Drive/food101_project/runs`. Each completed epoch updates `last.pt` with the state needed to resume. Use `best.pt` for evaluation of the epoch with the highest validation macro F1. Set `SAVE_CHECKPOINTS = False` for a metrics-only run. The optional export cell saves metrics still in the runtime to Drive as JSON.
-
-### Resume training
-
-In Colab, set `EPOCHS` to the **total** epoch target and use `RESUME_FROM` to select the checkpoint. For example, to train only the CNN for five more epochs after epoch 15, set `EPOCHS = 20` and enter `RESUME_FROM = {'cnn': '/content/drive/MyDrive/food101_project/runs/<run>/last.pt'}` in the experiment cell.
-
-For a local run, use `python train.py --resume runs/<run>/last.pt --epochs 20`. Supply `--data` if the dataset lives outside `./data`. Resuming restores the saved training settings, optimizer, split, and metric history. It writes to a new run directory. An interruption during an epoch resumes from the previous completed epoch. Older `best.pt` files can be used for evaluation and lack the state required by `--resume`.
-
-To change only the learning rate on resume, use `LEARNING_RATES = {'cnn': 0.0005}` in Colab or add `--lr 0.0005` to the local resume command. The override is applied after restoring the optimizer state. Omit the override to use the rate stored in `last.pt`.
-
-### Save notebook changes to GitHub
-
-1. In Colab, choose **File → Save a copy in GitHub**. Select the repository and target branch, keep the path `Food101_Midterm_Run_in_Colab.ipynb` to update the existing notebook, and enter a commit message.
-2. For team changes, save to a feature branch and open a pull request. Pull the latest branch changes before editing the notebook locally.
-
-When you update `train.py`, copy its contents into the notebook’s **Prepare the training script** code cell below the `%%writefile` line and commit both files together. The unit tests check that they match.
-
-### Run locally
-
-For local runs, use Python 3.11 or 3.12. Install the dependencies, then run the two pilot models from the repository root. The first run downloads Food-101 if it is missing, and ResNet-18 downloads pretrained weights if they are missing. The script saves metrics and checkpoints under `runs/` by default. Add `--no-save` to print results without writing run files. Add `--print-batches` to show a batch progress bar for each epoch.
+Clone the `final` branch and run these commands from the repository root with Python 3.11 or 3.12. Full experiments are best run on a CUDA GPU. The trainer uses CPU when CUDA is unavailable.
 
 ```bash
+git clone --branch final https://github.com/Boommage/Food-101-Image-Classification.git
+cd Food-101-Image-Classification
+python -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt
-python train.py --model cnn --epochs 1 --seed 42 --batch-size 32 --max-train-per-class 10 --max-val-per-class 5
-python train.py --model resnet18 --epochs 1 --seed 42 --batch-size 32 --max-train-per-class 10 --max-val-per-class 5
+python train.py --help
 ```
 
-Run the software tests with synthetic inputs without downloading Food-101:
+Use `--profile-only` to check the model's 101 outputs and parameter count with a synthetic input, without downloading Food-101 or pretrained weights.
+
+```bash
+python train.py --model efficientnet_b0 --profile-only
+```
+
+For a short real-data run, limit the number of images per class. The first real-data run downloads Food-101 to `./data` if needed, and the fine-tuned models fetch their ImageNet weights when first used.
+
+```bash
+python train.py --model cnn --epochs 1 --max-train-per-class 10 --max-val-per-class 5
+```
+
+If you already have an extracted dataset, use `--data /path/to/dataset-root --no-download`. The root should contain `food-101/images/` and `food-101/meta/`. The same data root must be used when resuming or evaluating.
+
+### Full training protocol
+
+Use batch size 32, seed 42, AdamW, and standard cross-entropy. The commands below use those trainer defaults. Omit the per-class limits for full training. If you want to reuse the exact saved partition across fresh runs, pass `--split-file path/to/split_indices.npz`.
+
+| Model | Schedule |
+| --- | --- |
+| Compact CNN | Train through epoch 35 at `1e-3`, resume through epoch 50 at `5e-4`, then resume through epoch 65 at `2.5e-4`. The report also compares the first 20 epochs with the initial ResNet-18 run. |
+| ResNet-18 | Fine-tune for 20 epochs at `1e-4`. |
+| EfficientNet-B0 | Run two independent four-epoch trials at `1e-4` and `3e-4`. Continue the higher-rate trial only if its epoch-4 validation macro F1 exceeds the lower-rate trial by more than 0.50 percentage points. Continue the selected trial to epoch 16 at its existing rate. In the reported runs, the 77.65% versus 77.52% result selected `1e-4` for continuation. |
+
+Start the runs with:
+
+```bash
+python train.py --model cnn --epochs 35 --lr 1e-3
+python train.py --model resnet18 --epochs 20 --lr 1e-4
+python train.py --model efficientnet_b0 --epochs 4 --lr 1e-4 --run-name efficientnet-b0-low
+python train.py --model efficientnet_b0 --epochs 4 --lr 3e-4 --run-name efficientnet-b0-high
+```
+
+For each continuation, replace the example folder below with the `RUN_DIRECTORY` printed by the preceding run. Compare `val_macro_f1` at epoch 4 in the EfficientNet-B0 trials' `metrics.csv` files before picking a checkpoint.
+
+```bash
+python train.py --resume runs/cnn-epoch-35/last.pt --epochs 50 --lr 5e-4
+python train.py --resume runs/cnn-epoch-50/last.pt --epochs 65 --lr 2.5e-4
+python train.py --resume runs/selected-efficientnet-trial/last.pt --epochs 16
+```
+
+`--epochs` is the total target, including completed epochs. Resume restores the split, model and optimizer state, and metric history. The trainer writes a new run directory with the combined history. Pass `--lr` to override the stored rate and `--print-batches` for a progress bar. Use `--no-save` for runs whose metrics and checkpoints you do not need to retain.
+
+### Outputs and test evaluation
+
+By default, [`train.py`](train.py) saves each run under `runs/`:
+
+| File | Contents |
+| --- | --- |
+| `config.json` and `split_indices.npz` | Run settings and training/validation indices |
+| `metrics.csv` | Per-epoch loss, accuracy, macro F1, and elapsed time |
+| `best_result.json` and `best.pt` | Best validation macro F1 result and its weights |
+| `last.pt` | Latest checkpoint with the state required to resume |
+
+The training CLI evaluates the validation partition. Use the Colab notebook for report figures, or evaluate selected checkpoints locally using the same test transforms and metrics. Run this from the repository root after training and substitute the saved run folders. Replace `./data` if you trained with a different data root.
+
+```bash
+python - ./data runs/cnn-final/best.pt runs/resnet-final/best.pt runs/efficientnet-final/best.pt <<'PY'
+import sys
+
+import torch
+from torch.utils.data import DataLoader
+from torchvision.datasets import Food101
+
+from train import build_model, evaluate, make_transforms
+
+data_root, *checkpoint_paths = sys.argv[1:]
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+_, test_transform = make_transforms()
+test_set = Food101(data_root, split="test", transform=test_transform)
+test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
+
+for path in checkpoint_paths:
+    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    config = checkpoint["config"]
+    if config["pilot_subset"]:
+        raise ValueError(f"Expected a full-data checkpoint: {path}")
+
+    model = build_model(config["model"], pretrained=False).to(device)
+    model.load_state_dict(checkpoint["state_dict"])
+    criterion = torch.nn.CrossEntropyLoss(label_smoothing=config["label_smoothing"])
+    metrics = evaluate(model, test_loader, device, criterion)
+    print(
+        f"{config['model']} (epoch {checkpoint['epoch']}, {metrics['num_examples']:,} images): "
+        f"top-1 {metrics['top1_accuracy']:.2%}, top-5 {metrics['top5_accuracy']:.2%}, "
+        f"macro F1 {metrics['macro_f1']:.2%}"
+    )
+PY
+```
+
+## Development
+
+Run the software tests with synthetic data. They require the Python dependencies and neither Food-101 nor pretrained weights.
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-These tests check software behavior. The pilot table reports performance on real validation images.
+When changing [`train.py`](train.py), update the notebook's **Prepare the training script** code cell to match, preserving the `%%writefile` line. The tests check that both copies agree. The [LaTeX source](final_report.tex) and [figure assets](report-figures/) are included for rebuilding the report.

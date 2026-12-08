@@ -1,6 +1,6 @@
-"""Train the Compact CNN or pretrained ResNet-18 on Food-101.
+"""Train the Compact CNN, ResNet-18, or EfficientNet-B0 on Food-101.
 
-Both models use the shared data split and preprocessing. The official test
+All models use the shared data split and preprocessing. The official test
 partition is reserved for final evaluation.
 """
 from __future__ import annotations
@@ -26,6 +26,7 @@ from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, models, transforms
 
 NUM_CLASSES = 101
+PRETRAINED_MODELS = ("resnet18", "efficientnet_b0")
 MEAN = [0.485, 0.456, 0.406]
 STD = [0.229, 0.224, 0.225]
 
@@ -62,6 +63,11 @@ def build_model(name: str, pretrained: bool = True) -> nn.Module:
     if name == "resnet18":
         net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT if pretrained else None)
         net.fc = nn.Linear(net.fc.in_features, NUM_CLASSES)
+        return net
+    if name == "efficientnet_b0":
+        weights = models.EfficientNet_B0_Weights.IMAGENET1K_V1 if pretrained else None
+        net = models.efficientnet_b0(weights=weights)
+        net.classifier[-1] = nn.Linear(net.classifier[-1].in_features, NUM_CLASSES)
         return net
     raise ValueError(f"Unsupported model: {name}")
 
@@ -156,9 +162,11 @@ def epoch_progress(args, epoch, total):
         yield None
 
 
-def evaluate(model, batches, device, criterion):
+def evaluate(model, batches, device, criterion, *, include_predictions=False):
     model.eval()
     truths, predictions = [], []
+    top5_predictions = []
+    top5_correct = 0
     total_loss = 0.0
     seen = 0
     with torch.inference_mode():
@@ -169,17 +177,26 @@ def evaluate(model, batches, device, criterion):
             total_loss += loss.item() * len(labels)
             seen += len(labels)
             truths.extend(labels.cpu().tolist())
-            predictions.extend(scores.argmax(1).cpu().tolist())
+            # Stable sorting retains argmax's first-class tie break.
+            ranked = scores.argsort(dim=1, descending=True, stable=True)[:, :5]
+            predictions.extend(ranked[:, 0].cpu().tolist())
+            top5_correct += ranked.eq(labels[:, None]).any(dim=1).sum().item()
+            if include_predictions:
+                top5_predictions.extend(ranked.cpu().tolist())
     if not seen:
-        raise RuntimeError("Empty validation loader")
-    return {
+        raise RuntimeError("Empty evaluation loader")
+    result = {
         "loss": total_loss / seen,
         "top1_accuracy": float(accuracy_score(truths, predictions)),
+        "top5_accuracy": top5_correct / seen,
         "macro_f1": float(f1_score(
             truths, predictions, labels=list(range(NUM_CLASSES)), average="macro", zero_division=0
         )),
         "num_examples": seen,
     }
+    if include_predictions:
+        result.update(targets=truths, predictions=predictions, top5_predictions=top5_predictions)
+    return result
 
 
 def set_seed(seed: int):
@@ -227,7 +244,7 @@ def main(argv=None):
     parser.add_argument("--no-save", action="store_true", help="Print results without writing run files")
     parser.add_argument("--split-file", type=Path, default=None, help="Reuse a saved training/validation split")
     parser.add_argument("--resume", type=Path, help="Resume from a last.pt checkpoint using its training settings")
-    parser.add_argument("--model", default="cnn", choices=("cnn", "resnet18"))
+    parser.add_argument("--model", default="cnn", choices=("cnn", *PRETRAINED_MODELS))
     parser.add_argument("--epochs", type=int, default=1, help="Total epoch target, including completed epochs")
     parser.add_argument("--batch-size", type=int, default=32)
     progress = parser.add_mutually_exclusive_group()
@@ -278,7 +295,7 @@ def main(argv=None):
 
     set_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    pretrained = args.model == "resnet18" and not args.no_pretrained
+    pretrained = args.model in PRETRAINED_MODELS and not args.no_pretrained
     if args.profile_only and pretrained:
         pretrained = False  # Network/weights not needed for a structural check.
     if not args.profile_only:
@@ -371,7 +388,8 @@ def main(argv=None):
     with ExitStack() as files:
         if run is not None:
             metrics_file = files.enter_context((run / "metrics.csv").open("w", newline=""))
-            names = ["epoch", "train_loss", "val_loss", "val_top1_accuracy", "val_macro_f1", "seconds"]
+            names = ["epoch", "train_loss", "val_loss", "train_top1_accuracy", "val_top1_accuracy",
+                     "val_top5_accuracy", "val_macro_f1", "seconds"]
             writer = csv.DictWriter(metrics_file, fieldnames=names)
             writer.writeheader()
             writer.writerows(history)
@@ -386,21 +404,27 @@ def main(argv=None):
                     val_batches = progress_batches(val_loader, update, "validation", offset=train_total)
                 model.train()
                 total_loss, seen = 0.0, 0
+                correct = torch.zeros((), dtype=torch.long, device=device)
                 for images, target in train_batches:
                     images, target = images.to(device), target.to(device)
                     optimizer.zero_grad(set_to_none=True)
-                    loss = criterion(model(images), target)
+                    scores = model(images)
+                    loss = criterion(scores, target)
                     loss.backward()
                     optimizer.step()
                     total_loss += loss.item() * len(target)
+                    correct += scores.detach().argmax(dim=1).eq(target).sum()
                     seen += len(target)
+                train_top1 = correct.item() / seen
                 validation_start = time.perf_counter()
                 val = evaluate(model, val_batches, device, criterion)
                 end = time.perf_counter()
             training_seconds += validation_start - start
             validation_seconds += end - validation_start
             row = {"epoch": epoch, "train_loss": total_loss / seen,
+                   "train_top1_accuracy": train_top1,
                    "val_loss": val["loss"], "val_top1_accuracy": val["top1_accuracy"],
+                   "val_top5_accuracy": val["top5_accuracy"],
                    "val_macro_f1": val["macro_f1"],
                    "seconds": round(end - start, 2)}
             history.append(row)

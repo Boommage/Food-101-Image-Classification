@@ -74,7 +74,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_models_forward_backward_and_param_counts(self):
         for model_name, expected in [
-            ("cnn", 106725), ("resnet18", 11228325)
+            ("cnn", 106725), ("resnet18", 11228325), ("efficientnet_b0", 4136929)
         ]:
             model = train.build_model(model_name, pretrained=False)
             self.assertEqual(sum(p.numel() for p in model.parameters()), expected)
@@ -91,6 +91,20 @@ class PipelineTests(unittest.TestCase):
         loss.backward()
         opt.step()
         self.assertTrue(np.isfinite(loss.item()))
+
+    def test_evaluate_reports_ranked_hits_across_batches(self):
+        scores = torch.arange(101, 0, -1, dtype=torch.float32).repeat(4, 1)
+        batches = [
+            (scores, torch.tensor([0, 2, 4, 5])),
+            (torch.zeros(1, 101), torch.tensor([4])),
+        ]
+        result = train.evaluate(torch.nn.Identity(), batches, torch.device("cpu"),
+                                torch.nn.CrossEntropyLoss(), include_predictions=True)
+        self.assertEqual(result["num_examples"], 5)
+        self.assertEqual(result["top1_accuracy"], 0.2)
+        self.assertEqual(result["top5_accuracy"], 0.8)
+        self.assertEqual(result["predictions"], [0] * 5)
+        self.assertEqual(result["top5_predictions"], [[0, 1, 2, 3, 4]] * 5)
 
     def test_end_to_end_mock_training(self):
         resize_train = transforms.Compose([transforms.Resize((32,32)), transforms.ToTensor()])
@@ -140,6 +154,7 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(len(configs), 1)
             self.assertEqual(configs[0]["train_samples"], 101)
             self.assertEqual([row["epoch"] for row in epochs], [1, 2])
+            self.assertTrue(all(0 <= row["train_top1_accuracy"] <= 1 for row in epochs))
             self.assertEqual(reports, [result])
             self.assertEqual(result["epoch"], max(epochs, key=lambda row: row["val_macro_f1"])["epoch"])
             self.assertNotIn("BATCH_PROGRESS", output_text)
@@ -165,6 +180,11 @@ class PipelineTests(unittest.TestCase):
             initial = next((root / "initial").glob("*/last.pt"))
             original_checkpoint = torch.load(initial, weights_only=True)
             original_checkpoint.pop("best_config")
+            original_checkpoint["best_result"].pop("val_top5_accuracy")
+            original_checkpoint["best_result"].pop("train_top1_accuracy")
+            for row in original_checkpoint["history"]:
+                row.pop("val_top5_accuracy")
+                row.pop("train_top1_accuracy")
             torch.save(original_checkpoint, initial)
             result = train.main(["--data", directory, "--resume", str(initial),
                                  "--output", str(root / "resumed"), "--epochs", "3"])
@@ -181,7 +201,12 @@ class PipelineTests(unittest.TestCase):
             for name, tensor in expected["state_dict"].items():
                 torch.testing.assert_close(actual["state_dict"][name], tensor, rtol=0, atol=0)
             with resumed.with_name("metrics.csv").open(newline="") as metrics:
-                self.assertEqual([int(row["epoch"]) for row in csv.DictReader(metrics)], [1, 2, 3])
+                rows = list(csv.DictReader(metrics))
+            self.assertEqual([int(row["epoch"]) for row in rows], [1, 2, 3])
+            self.assertEqual([row["val_top5_accuracy"] for row in rows[:2]], ["", ""])
+            self.assertEqual(float(rows[2]["val_top5_accuracy"]), expected["history"][2]["val_top5_accuracy"])
+            self.assertEqual([row["train_top1_accuracy"] for row in rows[:2]], ["", ""])
+            self.assertEqual(float(rows[2]["train_top1_accuracy"]), expected["history"][2]["train_top1_accuracy"])
 
             train.main(["--data", directory, "--resume", str(initial), "--lr", "0.0005",
                         "--output", str(root / "lower_lr"), "--epochs", "3"])

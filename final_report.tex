@@ -1,0 +1,174 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite,graphicx}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+\hypersetup{
+  pdftitle={Food-101 Classification with a Compact CNN, ResNet-18, and EfficientNet-B0},
+  pdfauthor={Cong Le, DJ Brown, and Victor Perez}
+}
+\graphicspath{{report-figures/}}
+
+\title{Food-101 Classification with a Compact CNN, ResNet-18, and EfficientNet-B0}
+\author{\IEEEauthorblockN{Cong Le, DJ Brown, and Victor Perez}
+\IEEEauthorblockA{Texas Christian University, Fort Worth, Texas, USA\\
+COSC 50523 Deep Learning, Fall 2026}}
+
+% Use IEEEtran captions for figures placed across the top of a two-column page.
+\makeatletter
+\newcommand{\reportfigure}[3]{%
+  \begin{minipage}[t]{\linewidth}
+    \centering
+    #1\par
+    \def\@captype{figure}%
+    \caption{#2}\label{#3}%
+  \end{minipage}%
+}
+\makeatother
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We compared a compact convolutional neural network (CNN) trained from scratch with ImageNet-pretrained ResNet-18 and EfficientNet-B0 models fine-tuned on Food-101. We selected checkpoints by validation macro F1 and evaluated them on the official 25,250-image test split. Test top-1 accuracy was 45.48\% for the CNN, 79.06\% for ResNet-18, and 85.80\% for EfficientNet-B0. The tested EfficientNet-B0 used 63.2\% fewer parameters than ResNet-18 and achieved 97.19\% top-5 accuracy and 85.77\% macro F1. The model runs differed in learning-rate schedules, epoch counts, and tuning budgets, so the accuracy gap reflects the combined training and architecture choices. In the four-epoch EfficientNet-B0 trial, the higher rate's 0.13-point validation macro F1 lead fell below the 0.50-point threshold for switching rates.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Food-101, image classification, convolutional neural networks, transfer learning
+\end{IEEEkeywords}
+
+\section{Introduction}
+Food recognition requires distinguishing dishes that share ingredients, colors, and textures across variations in preparation, lighting, and viewpoint. We predict one of 101 dish labels from each RGB photograph and compare test accuracy and parameter count for a compact scratch CNN and two ImageNet-pretrained models, ResNet-18 and EfficientNet-B0. A shared test protocol lets us compare the selected runs. Different learning-rate schedules, epoch counts, and tuning budgets prevent us from isolating an architecture effect. We also compare two learning rates within the first four epochs of EfficientNet-B0 fine-tuning.
+
+\section{Related Work}
+Bossard et al.\ introduced Food-101 and reported 50.76\% accuracy with random-forest component mining and 56.40\% with a CNN baseline \cite{bossard}. Hassannejad et al.\ reported 88.28\% test top-1 accuracy with fine-tuned Inception-v3 \cite{hassannejad}. Qiu et al.\ reported 90.4\% with PAR-Net, which combines whole-image and discriminative-region features \cite{qiu}. Our EfficientNet-B0 reached 85.80\%, below both later results. These scores provide benchmark context across different architectures and training protocols.
+
+\section{Dataset and Preprocessing}
+Food-101 contains 101,000 images across 101 categories \cite{bossard}. Its official training partition contains 750 images per class and may include label noise. We split that partition by class with seed 42 and reserved the manually reviewed official test split for final evaluation (Table~\ref{tab:split}).
+
+\begin{table}[!b]
+\caption{Food-101 Partitions}
+\label{tab:split}
+\centering
+\begin{tabular}{lrrl}
+\toprule
+Partition & Images & Per class & Purpose \\
+\midrule
+Training & 60,600 & 600 & Update weights \\
+Validation & 15,150 & 150 & Tune rates and select weights \\
+Official test & 25,250 & 250 & Evaluate checkpoints \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All models used $224\times224$ RGB inputs with ImageNet channel normalization. Training used random resized crops. For validation and test images, we resized the shorter side to 256 pixels and took a fixed center crop.
+
+\section{Models and Training}
+\subsection{Architectures}
+The scratch CNN uses three $3\times3$ convolutional blocks with 32, 64, and 128 output channels. Each block applies batch normalization, ReLU, and $2\times2$ max pooling. Global average pooling gives the linear classifier a 128-feature input and keeps the network at 106,725 trainable parameters.
+
+ResNet-18 uses basic residual blocks with shortcuts \cite{he}. EfficientNet-B0 uses mobile inverted bottleneck (MBConv) blocks with depthwise convolution and squeeze-and-excitation \cite{tan}. An MBConv block uses a shortcut when its input and output shapes match and its stride is one. We loaded the TorchVision ImageNet-1K weights \cite{torchvision}, replaced each original 1,000-output linear classifier with a randomly initialized 101-output layer, and fine-tuned all layers from epoch one. Fig.~\ref{fig:architectures} summarizes the architectures.
+
+\subsection{Optimization and checkpoint selection}
+All models used batch size 32, AdamW, and multiclass cross-entropy. We initially trained the compact CNN and ResNet-18 for 20 epochs at $10^{-3}$ and $10^{-4}$, respectively. We continued the CNN at $10^{-3}$ through epoch 35. As validation gains slowed and accuracy fluctuated, we resumed from the latest checkpoint at $5\times10^{-4}$ for epochs 36--50. We halved the rate again to $2.5\times10^{-4}$ for epochs 51--65 to take smaller steps as the validation curves began to flatten. Each continuation restored the model and AdamW state, kept the data split fixed, and overrode the learning rate. For all three models, the official test evaluation used the checkpoint with the highest validation macro F1 in the selected run.
+
+\begin{figure*}[!p]
+\centering
+\includegraphics[trim=100bp 10bp 110bp 2bp,clip,height=4.25in]{CNN and Resnet18 Diagrams.png}
+\par\medskip
+\includegraphics[trim=160bp 0bp 165bp 0bp,clip,height=4.25in]{EfficientNet-B0 Food Classification Flowchart.png}
+\caption{Compact CNN and ResNet-18 (top) and EfficientNet-B0 and its MBConv block (bottom), as shown in the presentation. The compact CNN uses 64 filters in Block 2, and the 512-channel ResNet-18 block group is Stage 4.}
+\label{fig:architectures}
+\end{figure*}
+
+\twocolumn[{%
+\reportfigure{\includegraphics[width=.71\linewidth]{learning-curves.png}}
+{Validation top-1 accuracy and training and validation loss over all 65 compact CNN epochs and 20 ResNet-18 epochs.}{fig:loss}
+\par\bigskip
+}]
+
+\section{Results}
+\subsection{Validation and learning-rate trials}
+The CNN's best checkpoint in the initial 20-epoch run reached 30.19\% validation top-1 accuracy and 28.35\% macro F1 at epoch 17. After the first rate reduction, top-1 rose from 34.12\% at epoch 35 to 37.33\% at epoch 36. After the second reduction it rose from 38.58\% at epoch 50 to 39.54\% at epoch 51. Validation loss also declined after both changes (Fig.~\ref{fig:loss}). The epoch-62 checkpoint reached 40.69\% top-1 and 39.44\% macro F1, gains of 10.50 and 11.09 percentage points over the epoch-17 checkpoint (Fig.~\ref{fig:validation}). These gains reflect the full continuation, which combined lower learning rates with additional training.
+
+\newpage
+ResNet-18 reached 74.15\% top-1 and 74.18\% macro F1 at its selected epoch 13. Between epochs 13 and 20, training loss fell from 0.845 to 0.693 while validation loss rose from 1.040 to 1.105 and validation accuracy stayed near 74\%. This pattern is consistent with late overfitting.
+
+For EfficientNet-B0, we ran two four-epoch trials at $10^{-4}$ and $3\times10^{-4}$, with a 0.50-point validation macro F1 threshold for switching to the higher rate. At epoch four, the rates achieved 77.52\% and 77.65\%, respectively. The 0.13-point lead was below the threshold, so we continued at $10^{-4}$ for 12 more epochs. The selected run therefore lasted 16 epochs, with 20 epochs of training across both trials. We selected the epoch-15 checkpoint by validation macro F1 (Fig.~\ref{fig:efficientnet}). The project repository includes the trainer and evaluation workflow \cite{repo}.
+
+\twocolumn[{%
+\noindent\begin{minipage}[t]{.49\textwidth}
+\reportfigure{\includegraphics[width=\linewidth]{validation.png}}
+{Validation top-1 accuracy and macro F1 for the compact CNN and ResNet-18. Dots mark the checkpoints selected by validation macro F1.}{fig:validation}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\textwidth}
+\reportfigure{\includegraphics[width=\linewidth]{EfficientNet Learning Curve.png}}
+{EfficientNet-B0 validation macro F1 during the two learning-rate trials and the continuation at $10^{-4}$. The star marks the epoch-15 checkpoint used for testing.}{fig:efficientnet}
+\end{minipage}
+\par\medskip
+\reportfigure{\includegraphics[width=.76\linewidth]{Food 101 Performance by Model Size.png}}
+{Official test macro F1 and top-1 accuracy versus trainable parameter count on a logarithmic scale.}{fig:size}
+\par\bigskip
+}]
+
+\subsection{Official test results}
+Top-1 and top-5 accuracy count how often the correct dish is ranked first or among the first five predictions, respectively. Macro F1 gives each class equal weight. Table~\ref{tab:test} reports all three metrics. ResNet-18 led the compact CNN by 33.58 percentage points in top-1 accuracy. The CNN used about one hundredth as many parameters. The selected EfficientNet-B0 checkpoint scored 6.74 points higher than the selected ResNet-18 checkpoint in top-1, 2.52 in top-5, and 6.71 in macro F1. It used 4,136,929 trainable parameters compared with 11,228,325 for ResNet-18, a 63.2\% reduction (Fig.~\ref{fig:size}).
+
+The top-5 results also show how often a model recovered from an incorrect first prediction. Among top-1 errors, the correct dish still appeared in ranks two through five for about 51\% of the CNN's misses, 75\% of ResNet-18's, and 80\% of EfficientNet-B0's. These proportions use each model's own top-1 errors as the denominator.
+
+\newpage
+\begin{table}[!t]
+\caption{Official Test Results on 25,250 Images}
+\label{tab:test}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & Epochs / Best & Top-1 & Top-5 & Macro F1 \\
+\midrule
+Compact CNN & 65 / 62 & 45.48\% & 73.27\% & 44.03\% \\
+ResNet-18 & 20 / 13 & 79.06\% & 94.67\% & 79.06\% \\
+EfficientNet-B0 & 16 / 15 & 85.80\% & 97.19\% & 85.77\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Class-level errors}
+The compact CNN and ResNet-18 made different directional errors (Fig.~\ref{fig:pairs}). Of 250 true chocolate cake images, the CNN classified 30 as chocolate mousse and ResNet-18 classified 52 that way. Cheesecake misclassified as panna cotta dropped from 40 to 8. ResNet-18 classified 38 filet mignon images as steak and 28 steak images as filet mignon.
+
+\twocolumn[{%
+\reportfigure{\includegraphics[width=.65\linewidth]{confusion-pairs.png}}
+{Five directional test confusions ranked by their combined count across the compact CNN and ResNet-18.}{fig:pairs}
+\par\medskip
+\reportfigure{\includegraphics[width=.65\linewidth]{recall-gains.png}}
+{Test recall gains for ResNet-18 over the compact CNN across all 101 classes, sorted from smallest to largest.}{fig:recall}
+\par\bigskip
+}]
+
+ResNet-18 improved recall in all 101 classes (Fig.~\ref{fig:recall}). Gains ranged from 4.0 percentage points for Caesar salad to 66.0 for breakfast burrito, where recall rose from 7.6\% to 73.6\%. Each class had 250 test images, so these differences compare equal numbers of examples. A class can gain recall even as a particular error becomes more frequent. For example, chocolate cake recall rose from 45.2\% to 60.8\% while misclassifications as chocolate mousse increased.
+
+\section{Discussion and Conclusion}
+Among the tested runs, EfficientNet-B0 had the highest test accuracy and used fewer parameters than ResNet-18. Its selected run included four trial epochs and 12 continuation epochs. ResNet-18 ran for 20 epochs at a single rate. The scratch CNN trained for 65 epochs with two rate reductions. These differences limit what we can attribute to architecture. A follow-up should match the epoch and learning-rate search budgets, repeat runs across seeds, and measure inference time and memory directly.
+
+Whether the compact CNN relies more on local color or texture than on dish structure remains an untested hypothesis. Future work could test this hypothesis by varying color, texture, and spatial layout separately and measuring each model's change in accuracy. Other experiments could widen the scratch CNN and compare AdamW with momentum SGD and standard with label-smoothed cross-entropy.
+
+\section*{Acknowledgment}
+The team used ChatGPT to help explain the architectures and training workflow, organize the report, and draft and revise text. The authors are responsible for the final interpretation and conclusions.
+
+\begin{thebibliography}{00}
+\bibitem{bossard}
+L. Bossard, M. Guillaumin, and L. Van Gool, \textquotedblleft Food-101---Mining discriminative components with random forests,\textquotedblright\ in \emph{Proc. ECCV}, 2014, pp. 446--461.
+\bibitem{hassannejad}
+H. Hassannejad, G. Matrella, P. Ciampolini, I. De Munari, M. Mordonini, and S. Cagnoni, \textquotedblleft Food image recognition using very deep convolutional networks,\textquotedblright\ in \emph{Proc. MADiMa}, 2016, pp. 41--49, doi: 10.1145/2986035.2986042.
+\bibitem{qiu}
+J. Qiu, F. P. W. Lo, Y. Sun, S. Wang, and B. Lo, \textquotedblleft Mining discriminative food regions for accurate food recognition,\textquotedblright\ in \emph{Proc. BMVC}, 2019, Art. no. 158.
+\bibitem{he}
+K. He, X. Zhang, S. Ren, and J. Sun, \textquotedblleft Deep residual learning for image recognition,\textquotedblright\ in \emph{Proc. CVPR}, 2016, pp. 770--778, doi: 10.1109/CVPR.2016.90.
+\bibitem{tan}
+M. Tan and Q. V. Le, \textquotedblleft EfficientNet: Rethinking model scaling for convolutional neural networks,\textquotedblright\ in \emph{Proc. ICML}, 2019, pp. 6105--6114.
+\bibitem{torchvision}
+PyTorch, \textquotedblleft TorchVision models and pre-trained weights.\textquotedblright\ [Online]. Available: \url{https://docs.pytorch.org/vision/stable/models.html}
+\bibitem{repo}
+C. Le, D. Brown, and V. Perez, \textquotedblleft Food-101 image classification,\textquotedblright\ project repository. [Online]. Available: \href{https://github.com/Boommage/Food-101-Image-Classification}{github.com/Boommage/Food-101-Image-Classification}
+\end{thebibliography}
+\end{document}
